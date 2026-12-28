@@ -1,0 +1,3206 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>原之谷行事曆（離線快取 + 雲端同步版）</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --bg-top: #0b101d;
+      --bg-mid: #121a2d;
+      --bg-bot: #161f33;
+      --panel-bg: rgba(22, 30, 46, 0.94);
+      --panel-sub: rgba(28, 38, 56, 0.96);
+      --panel-border: #3f4e6e;
+      --text-main: #f0ece1;
+      --text-muted: #9ba8bf;
+      --accent-crimson: #c94a38;
+      --accent-gold: #d4a359;
+      --accent-ivory: #e8dfd1;
+      --accent-teal: #2b6b6e;
+      --header-bg: linear-gradient(180deg, #1b2438 0%, #101624 100%);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100vh;
+      font-family: 'Noto Sans TC', 'DotGothic16', system-ui, -apple-system, sans-serif;
+      color: var(--text-main);
+      background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 55%, var(--bg-bot) 100%);
+      background-attachment: fixed;
+      overflow-x: hidden;
+      transition: background 0.6s ease;
+    }
+
+    body.weather-clear   { --bg-top: #0b101d; --bg-mid: #121a2d; --bg-bot: #161f33; }
+    body.weather-cloudy  { --bg-top: #121622; --bg-mid: #1b2234; --bg-bot: #232c40; }
+    body.weather-rain    { --bg-top: #091220; --bg-mid: #101d32; --bg-bot: #162945; }
+    body.weather-thunder { --bg-top: #0e0a1e; --bg-mid: #191331; --bg-bot: #231a42; }
+    body.weather-sunset  { --bg-top: #1d1020; --bg-mid: #2c1826; --bg-bot: #3a1f24; }
+
+    .totem-strip {
+      height: 8px;
+      width: 100%;
+      background-color: #161e2e;
+      background-image:
+        linear-gradient(135deg, #c94a38 25%, transparent 25%),
+        linear-gradient(225deg, #c94a38 25%, transparent 25%),
+        linear-gradient(45deg, #d4a359 25%, transparent 25%),
+        linear-gradient(315deg, #2b6b6e 25%, #e8dfd1 25%);
+      background-position: 8px 0, 8px 0, 0 0, 0 0;
+      background-size: 16px 8px;
+      background-repeat: repeat-x;
+      border-top: 1px solid #090d16;
+      border-bottom: 1px solid #090d16;
+    }
+
+    .totem-strip-thin {
+      height: 5px;
+      width: 100%;
+      background-image:
+        repeating-linear-gradient(90deg, #c94a38 0 10px, #e8dfd1 10px 14px, #2b6b6e 14px 24px, #d4a359 24px 30px);
+      opacity: 0.94;
+    }
+
+    .px-icon { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+
+    @keyframes cloudDrift { 0% { transform: translateX(-160px); } 100% { transform: translateX(105vw); } }
+    @keyframes leafFall {
+      0% { transform: translateY(-40px) translateX(0px) rotate(0deg); opacity: 0.85; }
+      50% { transform: translateY(50vh) translateX(28px) rotate(180deg); opacity: 0.8; }
+      100% { transform: translateY(105vh) translateX(-18px) rotate(360deg); opacity: 0; }
+    }
+    @keyframes rainDrop {
+      0% { transform: translateY(-40px) translateX(0px); opacity: 0.72; }
+      100% { transform: translateY(105vh) translateX(-55px); opacity: 0.1; }
+    }
+    @keyframes petBounce {
+      0%, 100% { transform: translateY(0px) scale(1, 1); }
+      45% { transform: translateY(-9px) scale(0.96, 1.05); }
+      55% { transform: translateY(-7px) scale(1.03, 0.97); }
+    }
+    @keyframes floatUp {
+      0% { transform: translate(-50%, 0) scale(1); opacity: 1; }
+      100% { transform: translate(-50%, -68px) scale(1.2); opacity: 0; }
+    }
+    @keyframes emberRise {
+      0% { transform: translateY(0px) translateX(0px); opacity: 0.95; }
+      50% { transform: translateY(-30px) translateX(9px); opacity: 0.78; }
+      100% { transform: translateY(-64px) translateX(-6px); opacity: 0; }
+    }
+    @keyframes campfireFlicker {
+      0%, 100% { transform: scaleY(1) translateY(0px); filter: brightness(1); }
+      35% { transform: scaleY(1.09) translateY(-1px); filter: brightness(1.18); }
+      70% { transform: scaleY(0.93) translateY(1px); filter: brightness(0.94); }
+    }
+    @keyframes starTwinkle { 0%, 100% { opacity: 0.25; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.25); } }
+    @keyframes thunderFlash { 0%, 92%, 100% { opacity: 0; } 93%, 95% { opacity: 0.22; } }
+
+    .bg-star { position: fixed; width: 3px; height: 3px; background: #e8dfd1; border-radius: 1px; pointer-events: none; z-index: 0; animation: starTwinkle ease-in-out infinite; }
+    .cloud { position: fixed; z-index: 0; pointer-events: none; opacity: 0.28; animation: cloudDrift linear infinite; }
+    .rain-drop { position: fixed; z-index: 0; pointer-events: none; width: 2px; height: 16px; background: linear-gradient(180deg, rgba(147,197,253,0), rgba(147,197,253,0.78)); transform: rotate(12deg); animation: rainDrop linear infinite; }
+    .maple-leaf { position: fixed; z-index: 0; pointer-events: none; animation: leafFall linear infinite; }
+    .thunder-overlay { position: fixed; inset: 0; background: #e0f2fe; pointer-events: none; z-index: 0; opacity: 0; animation: thunderFlash 7s infinite; }
+
+    .mountain-backdrop { position: fixed; bottom: 0; left: 0; right: 0; height: 175px; pointer-events: none; z-index: 0; overflow: hidden; }
+    .campfire-wrap { position: fixed; bottom: 12px; right: 26px; z-index: 0; pointer-events: none; display: flex; flex-direction: column; align-items: center; }
+    .campfire-flame { transform-origin: center bottom; animation: campfireFlicker 1.1s ease-in-out infinite; }
+    .ember-spark { position: absolute; width: 4px; height: 4px; background: #ffd447; border-radius: 1px; bottom: 34px; animation: emberRise 2.2s ease-out infinite; }
+    .pet-sprite-wrap { display: inline-flex; align-items: center; justify-content: center; animation: petBounce 2.2s ease-in-out infinite; }
+    .floating-exp { position: fixed; z-index: 9999; pointer-events: none; font-weight: 900; font-size: 16px; color: #d4a359; text-shadow: 2px 2px 0 #090d16, -1px -1px 0 #090d16; animation: floatUp 1.35s ease-out forwards; }
+
+    .app-shell { position: relative; z-index: 1; min-height: 100vh; transition: all 0.28s ease; }
+    .app-container { max-width: 1120px; margin: 0 auto; padding: 0.85rem; position: relative; z-index: 1; }
+
+    .rpg-panel {
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      border-radius: 14px;
+      box-shadow: 0 5px 0 #090d16, inset 0 1px 0 rgba(232, 223, 209, 0.08);
+      overflow: hidden;
+    }
+
+    .rpg-subcard { background: var(--panel-sub); border: 1.5px solid #334361; border-radius: 10px; }
+    .rpg-header { background: var(--header-bg); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5); }
+
+    .rpg-btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 0.32rem;
+      font-weight: 800; border: 2px solid #090d16; border-radius: 10px; cursor: pointer;
+      transition: transform 0.08s ease, box-shadow 0.08s ease, filter 0.12s ease;
+      box-shadow: 0 3px 0 #090d16; text-decoration: none; padding: 0.42rem 0.72rem;
+      font-size: 0.8rem; line-height: 1.2; white-space: nowrap;
+    }
+    .rpg-btn:hover { filter: brightness(1.1); }
+    .rpg-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #090d16; }
+    .rpg-btn:disabled { opacity: 0.5; cursor: not-allowed; filter: none; }
+
+    .rpg-btn-orange { background: linear-gradient(180deg, #e5b869 0%, #b88232 100%); color: #161006; }
+    .rpg-btn-teal { background: linear-gradient(180deg, #3a8589 0%, #23575a 100%); color: #f0ece1; }
+    .rpg-btn-green { background: linear-gradient(180deg, #40c057 0%, #2b8a3e 100%); color: #fff; }
+    .rpg-btn-wood { background: linear-gradient(180deg, #334155 0%, #1e293b 100%); color: #f0ece1; border-color: #475569; }
+    .rpg-btn-red { background: linear-gradient(180deg, #d95d4c 0%, #a83828 100%); color: #fff; }
+    .rpg-btn-line { background: linear-gradient(180deg, #06c755 0%, #059e43 100%); color: #fff; }
+    .rpg-btn-dark { background: linear-gradient(180deg, #27334a 0%, #141c2b 100%); color: #d4a359; border-color: #4b5d80; }
+
+    .gold-pill {
+      display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.28rem 0.62rem;
+      border-radius: 999px; background: #0c111d; border: 2px solid #d4a359;
+      color: #ffd447; font-weight: 900; font-size: 0.8rem; box-shadow: 0 2px 0 #090d16;
+    }
+
+    .sync-pill {
+      display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.58rem;
+      border-radius: 999px; background: #0c111d; border: 1.5px solid #3f4e6e;
+      font-weight: 800; font-size: 0.72rem; color: #9ba8bf;
+    }
+    .sync-pill.synced { border-color: #40c057; color: #8ce99a; }
+    .sync-pill.syncing { border-color: #d4a359; color: #ffd447; }
+    .sync-pill.offline { border-color: #c94a38; color: #ffa8a8; }
+
+    .rpg-tab {
+      display: inline-flex; align-items: center; gap: 0.35rem; background: #121826; color: #9ba8bf;
+      border: 2px solid #2e3b56; border-bottom: none; border-radius: 12px 12px 0 0;
+      padding: 0.5rem 0.85rem; font-weight: 800; font-size: 0.84rem; cursor: pointer;
+    }
+    .rpg-tab.active {
+      background: #161e2e; color: #d4a359; border-color: var(--panel-border);
+      box-shadow: 0 -3px 0 #c94a38 inset; transform: translateY(2px); padding-bottom: calc(0.5rem + 2px);
+    }
+
+    .rpg-input, .rpg-select, .rpg-textarea {
+      width: 100%; background: #0c111d; border: 2px solid #3f4e6e; border-radius: 8px;
+      padding: 0.44rem 0.62rem; font-size: 0.86rem; color: #f0ece1; outline: none;
+    }
+    .rpg-input:focus, .rpg-select:focus, .rpg-textarea:focus {
+      border-color: #d4a359; box-shadow: 0 0 0 3px rgba(212, 163, 89, 0.22);
+    }
+
+    .exp-bar-bg { width: 100%; height: 10px; background: #0b0f1a; border: 1.5px solid #3f4e6e; border-radius: 999px; overflow: hidden; }
+    .exp-bar-fill { height: 100%; background: linear-gradient(90deg, #d4a359, #c94a38); transition: width 0.35s ease; }
+
+    .name-badge {
+      display: inline-flex; align-items: center; gap: 0.28rem; padding: 0.2rem 0.58rem;
+      border-radius: 999px; border: 2px solid #090d16; font-size: 0.78rem; font-weight: 800;
+      color: #f0ece1; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75); box-shadow: 0 2px 0 rgba(0, 0, 0, 0.55);
+    }
+
+    .team-chip {
+      display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.58rem;
+      border-radius: 10px; border: 2px solid #3f4e6e; background: #0c111d; color: #e8dfd1;
+      font-size: 0.78rem; font-weight: 800; cursor: pointer;
+    }
+    .team-chip.active { background: #27334a; border-color: #d4a359; color: #d4a359; }
+
+    .multi-team-chip {
+      display: inline-flex; align-items: center; gap: 0.28rem; padding: 0.2rem 0.52rem;
+      border-radius: 8px; border: 1.5px solid #3f4e6e; background: #0c111d; color: #9ba8bf;
+      font-size: 0.72rem; font-weight: 800; cursor: pointer; user-select: none; transition: all 0.12s ease;
+    }
+    .multi-team-chip input[type="checkbox"] { accent-color: #d4a359; width: 13px; height: 13px; margin: 0; cursor: pointer; }
+    .multi-team-chip.checked { background: #1f2a40; color: #f0ece1; border-color: #d4a359; box-shadow: 0 0 0 1px rgba(212, 163, 89, 0.3); }
+
+    .cal-cell {
+      min-height: 76px; background: #121826; border: 1.5px solid #2e3b56; border-radius: 8px;
+      padding: 4px; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+    }
+    .cal-cell:hover { background: #1c2638; }
+    .cal-cell.today { border: 2px solid #d4a359; background: #212438; }
+    .cal-cell.other-month { opacity: 0.4; background: #0d121f; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(5, 8, 16, 0.82); display: flex; align-items: center; justify-content: center; padding: 1rem; z-index: 1200; }
+    .modal-backdrop.hidden { display: none !important; }
+
+    .toast-msg {
+      position: fixed; bottom: 84px; right: 20px; z-index: 2600; background: #0c111d;
+      color: #d4a359; border: 2px solid #d4a359; border-radius: 10px; padding: 0.62rem 1rem;
+      font-weight: 700; font-size: 0.85rem; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.6); max-width: 90vw;
+    }
+    .toast-msg.hidden { display: none !important; }
+    .hidden-tab { display: none !important; }
+
+    .privacy-lock-box {
+      background: #0f1626; border: 2px dashed #4b5d80; color: #e8dfd1; border-radius: 12px;
+      padding: 0.72rem 0.95rem; font-size: 0.82rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem;
+    }
+
+    .weather-dropdown {
+      position: absolute; right: 0; top: calc(100% + 6px); width: 210px; background: #121826;
+      border: 2px solid #4b5d80; border-radius: 12px; padding: 0.45rem;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.65); z-index: 60;
+    }
+    .weather-option {
+      width: 100%; text-align: left; padding: 0.42rem 0.58rem; border-radius: 8px; border: none;
+      background: transparent; color: #e8dfd1; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+      display: flex; align-items: center; gap: 0.42rem;
+    }
+    .weather-option:hover, .weather-option.active { background: #27334a; color: #d4a359; }
+
+    .mobile-bottom-nav {
+      display: none; background: linear-gradient(180deg, #1b2438 0%, #0c111d 100%);
+      border-top: 2px solid #3f4e6e; box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.5);
+      padding: 0.35rem 0.2rem; z-index: 40;
+    }
+    .mobile-nav-btn {
+      flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 2px; padding: 0.38rem 0.1rem; border: none; border-radius: 10px; background: transparent;
+      color: #9ba8bf; font-weight: 800; font-size: 0.68rem; cursor: pointer;
+    }
+    .mobile-nav-btn.active { background: #27334a; color: #d4a359; box-shadow: inset 0 -3px 0 #c94a38; }
+
+    .marquee-bar {
+      background: linear-gradient(90deg, #090d16 0%, #192238 50%, #090d16 100%);
+      border-bottom: 2px solid #d4a359; display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.28rem 0.65rem; position: relative; z-index: 50; overflow: hidden;
+    }
+    .marquee-viewport { flex: 1; overflow: hidden; white-space: nowrap; position: relative; }
+    .marquee-track {
+      display: inline-block; padding-left: 100%; font-size: 0.78rem; font-weight: 800;
+      color: #f0ece1; animation: marqueeScroll 24s linear infinite;
+    }
+    .marquee-viewport:hover .marquee-track, .marquee-viewport:active .marquee-track { animation-play-state: paused; }
+    @keyframes marqueeScroll { 0% { transform: translateX(0%); } 100% { transform: translateX(-100%); } }
+
+    .update-dot {
+      position: absolute; top: -3px; right: -3px; width: 9px; height: 9px; border-radius: 999px;
+      background: #ff4d4f; border: 1.5px solid #090d16; animation: starTwinkle 1s ease-in-out infinite;
+    }
+    .color-swatch {
+      width: 26px; height: 26px; border-radius: 8px; border: 2px solid #090d16;
+      cursor: pointer; box-shadow: 0 2px 0 #090d16; transition: transform 0.1s ease;
+    }
+    .color-swatch.active { outline: 2px solid #ffd447; transform: scale(1.12); }
+
+    body.mobile-mode .app-shell {
+      max-width: 430px; min-height: calc(100vh - 32px); margin: 16px auto;
+      border: 8px solid #090d16; border-radius: 32px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78);
+      overflow: hidden; background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 55%, var(--bg-bot) 100%);
+      display: flex; flex-direction: column;
+    }
+    body.mobile-mode .desktop-tab-nav { display: none !important; }
+    body.mobile-mode .mobile-bottom-nav { display: flex !important; position: sticky; bottom: 0; width: 100%; }
+    body.mobile-mode .app-container { max-width: 100%; padding: 0.7rem; }
+    body.mobile-mode .tab-panel-wrapper { border-top-left-radius: 14px !important; padding: 0.8rem !important; }
+    body.mobile-mode #quests-list, body.mobile-mode #owned-pets-grid, body.mobile-mode #shop-pets-grid,
+    body.mobile-mode #guild-ranking-list, body.mobile-mode #sync-cards-grid { grid-template-columns: 1fr !important; }
+    body.mobile-mode .cal-cell { min-height: 52px; padding: 2px; }
+    body.mobile-mode .header-inner-flex { flex-direction: column; align-items: stretch !important; }
+    body.mobile-mode .campfire-wrap { display: none; }
+
+    @media (max-width: 640px) {
+      .desktop-tab-nav { display: none !important; }
+      .mobile-bottom-nav { display: flex !important; position: fixed; bottom: 0; left: 0; right: 0; }
+      .main-scroll-area { padding-bottom: 76px; }
+      .tab-panel-wrapper { border-top-left-radius: 14px !important; }
+      .cal-cell { min-height: 50px; padding: 2px; }
+      .campfire-wrap { display: none; }
+    }
+  </style>
+</head>
+<body class="weather-clear">
+  <!-- 動態天氣與星空背景層 -->
+  <div id="bg-decorations" aria-hidden="true"></div>
+
+  <!-- 山脈剪影 -->
+  <div class="mountain-backdrop" aria-hidden="true">
+    <svg viewBox="0 0 1440 200" preserveAspectRatio="none" style="width:100%;height:100%;display:block;">
+      <path d="M0,140 L120,75 L240,120 L380,48 L520,112 L680,60 L820,125 L980,55 L1120,110 L1280,68 L1440,130 L1440,200 L0,200 Z" fill="#101829" opacity="0.9"/>
+      <path d="M0,165 L160,95 L320,150 L490,82 L640,145 L840,90 L1020,152 L1190,98 L1360,150 L1440,135 L1440,200 L0,200 Z" fill="#0c121f" opacity="0.95"/>
+      <path d="M0,185 L210,135 L420,178 L670,138 L910,176 L1160,136 L1440,180 L1440,200 L0,200 Z" fill="#080c16"/>
+    </svg>
+  </div>
+
+  <!-- 營火與火花 -->
+  <div class="campfire-wrap" aria-hidden="true">
+    <div class="ember-spark" style="left:22px;animation-delay:0s;"></div>
+    <div class="ember-spark" style="left:32px;animation-delay:0.8s;background:#ff922b;"></div>
+    <div class="ember-spark" style="left:26px;animation-delay:1.5s;background:#c94a38;"></div>
+    <svg width="62" height="60" viewBox="0 0 16 16" shape-rendering="crispEdges">
+      <g class="campfire-flame">
+        <rect x="7" y="2" width="2" height="2" fill="#ffd447"/>
+        <rect x="6" y="4" width="4" height="2" fill="#ff922b"/>
+        <rect x="5" y="6" width="6" height="3" fill="#c94a38"/>
+        <rect x="6" y="6" width="4" height="3" fill="#ff922b"/>
+        <rect x="7" y="7" width="2" height="2" fill="#ffd447"/>
+      </g>
+      <rect x="3" y="10" width="10" height="2" fill="#6b4226"/>
+      <rect x="2" y="11" width="3" height="2" fill="#4a2e19"/>
+      <rect x="11" y="11" width="3" height="2" fill="#4a2e19"/>
+      <rect x="4" y="12" width="8" height="2" fill="#2b1b12"/>
+      <rect x="5" y="12" width="2" height="1" fill="#8d5a36"/>
+      <rect x="9" y="12" width="2" height="1" fill="#8d5a36"/>
+    </svg>
+  </div>
+
+  <div class="app-shell">
+    <!-- 頂部跑馬燈公告欄 -->
+    <div id="top-marquee-bar" class="marquee-bar" role="region" aria-label="公告欄">
+      <span class="inline-flex items-center gap-1 shrink-0 text-[#d4a359] text-xs font-black">
+        <span data-px="horn"></span>
+        <span>公告</span>
+      </span>
+      <div class="marquee-viewport">
+        <span id="marquee-text" class="marquee-track">歡迎來到原之谷行事曆！支援離線快取優先與雲端 API 同步。</span>
+      </div>
+      <span id="cloud-sync-pill" class="sync-pill shrink-0" title="離線快取與雲端同步狀態">本機離線快取</span>
+      <button id="btn-app-update" type="button" class="rpg-btn rpg-btn-orange relative shrink-0" style="padding:0.2rem 0.55rem;font-size:0.72rem;" title="更新為最新版本">
+        <span data-px="sync"></span>
+        <span>更新</span>
+        <span id="update-badge-dot" class="update-dot hidden"></span>
+      </button>
+    </div>
+
+    <!-- Header -->
+    <header class="rpg-header sticky top-0 z-30">
+      <div class="app-container" style="padding-top: 0.55rem; padding-bottom: 0.55rem;">
+        <div class="header-inner-flex flex flex-col md:flex-row md:items-center justify-between gap-2">
+          <div class="flex items-center justify-between gap-3 flex-wrap">
+            <h1 class="text-xl sm:text-2xl font-black text-[#d4a359] tracking-wide leading-tight m-0" style="text-shadow: 2px 2px 0 #090d16;">原之谷行事曆</h1>
+
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span id="header-gold-pill" class="gold-pill" title="目前持有金幣">
+                <span data-px="coin"></span>
+                <span id="header-gold-amount">0</span> G
+              </span>
+
+              <div class="relative">
+                <button id="btn-weather-toggle" type="button" class="rpg-btn rpg-btn-dark" title="今日天氣動態主題"></button>
+                <div id="weather-menu" class="weather-dropdown hidden">
+                  <button type="button" class="weather-option" data-weather="auto"><span data-px="sync"></span>自動偵測當地天氣</button>
+                  <div style="height:1px;background:#2e3b56;margin:4px 0;"></div>
+                  <button type="button" class="weather-option" data-weather="clear"><span data-px="moon"></span>晴朗星空</button>
+                  <button type="button" class="weather-option" data-weather="cloudy"><span data-px="cloud"></span>微雲月夜</button>
+                  <button type="button" class="weather-option" data-weather="rain"><span data-px="rain"></span>深夜細雨</button>
+                  <button type="button" class="weather-option" data-weather="thunder"><span data-px="bolt"></span>雷雨夜色</button>
+                  <button type="button" class="weather-option" data-weather="sunset"><span data-px="leaf"></span>暮色楓紅</button>
+                </div>
+              </div>
+
+              <button id="btn-toggle-view-mode" type="button" class="rpg-btn rpg-btn-dark" title="切換手機版與電腦版檢視"></button>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <label for="active-user-select" class="text-xs font-black text-[#e8dfd1]">目前身分：</label>
+            <select id="active-user-select" class="rpg-select" style="width: auto; min-width: 185px; padding: 0.28rem 0.5rem; font-weight: 800;"></select>
+            <button id="btn-open-register" type="button" class="rpg-btn rpg-btn-green" title="自行註冊新成員"><span data-px="plus"></span>註冊新成員</button>
+            <button id="btn-toggle-sfx" type="button" class="rpg-btn rpg-btn-wood" title="切換音效"></button>
+          </div>
+        </div>
+      </div>
+      <div class="totem-strip" aria-hidden="true"></div>
+    </header>
+
+    <main class="app-container main-scroll-area flex-1">
+      <!-- 每日聖經金句橫幅 -->
+      <section id="daily-verse-banner" class="rpg-panel mb-3" style="border-color: #d4a359;">
+        <div class="totem-strip-thin" aria-hidden="true"></div>
+        <div class="p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2 mb-1.5">
+              <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-gradient-to-b from-[#e5b869] to-[#b88232] text-[#161006] font-black text-xs border border-[#090d16]">
+                <span data-px="scroll"></span> 每日聖經金句
+              </span>
+              <span id="verse-date-label" class="text-[11px] font-bold text-[#9ba8bf]">每日靈糧</span>
+              <span id="verse-ref" class="text-xs font-black text-[#d4a359] bg-[#0c111d] px-2 py-0.5 rounded border border-[#3f4e6e]">箴言 3:5-6</span>
+            </div>
+            <p id="verse-text" class="text-sm sm:text-base font-bold text-[#f0ece1] leading-relaxed tracking-wide">
+              「你要專心仰賴耶和華，不可倚靠自己的聰明，在你一切所行的事上都要認定他，他必指引你的路。」
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+            <button id="btn-open-add-verse" type="button" class="rpg-btn rpg-btn-dark hidden" title="管理者新增每日聖經金句"><span data-px="plus"></span>新增金句</button>
+            <button id="btn-verse-random" type="button" class="rpg-btn rpg-btn-wood"><span data-px="sync"></span>換一節</button>
+            <button id="btn-verse-amen" type="button" class="rpg-btn rpg-btn-orange"><span data-px="star"></span>阿們 (+30G / +15 EXP)</button>
+            <button id="btn-verse-copy" type="button" class="rpg-btn rpg-btn-teal"><span data-px="copy"></span>複製</button>
+            <a id="btn-verse-line" href="https://line.me/R/msg/text/?" target="_blank" rel="noopener noreferrer" class="rpg-btn rpg-btn-line"><span data-px="chat"></span>LINE 分享</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 每日簽到卡片 -->
+      <section id="daily-checkin-banner" class="rpg-panel mb-4" style="border-color: #2b6b6e;">
+        <div class="px-3 py-2.5 sm:px-4 sm:py-3 flex flex-wrap items-center justify-between gap-2 bg-[#122026]/80">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-gradient-to-b from-[#40c057] to-[#2b8a3e] text-white font-black text-xs border border-[#090d16]">
+              <span data-px="star"></span> 每日簽到
+            </span>
+            <span id="checkin-streak-text" class="text-xs sm:text-sm font-black text-[#f0ece1]">連續簽到 0 天</span>
+            <span id="checkin-reward-preview" class="text-xs font-bold text-[#ffd447]">今日可領：+20G / +15 EXP</span>
+          </div>
+          <button id="btn-daily-checkin" type="button" class="rpg-btn rpg-btn-green">
+            <span data-px="check"></span>
+            <span>每日簽到</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 冒險小隊與隊伍管理 -->
+      <section class="rpg-panel mb-4">
+        <div class="p-3 sm:p-4">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <h2 class="text-sm sm:text-base font-black text-[#d4a359] flex flex-wrap items-center gap-1.5">
+              <span data-px="shield"></span>冒險小隊與隊伍管理
+              <span id="member-count-label" class="text-xs font-bold text-[#9ba8bf]"></span>
+              <span id="role-status-badge" class="inline-flex items-center gap-1 text-[11px] font-black px-2 py-0.5 rounded-full border border-[#3f4e6e]"></span>
+            </h2>
+            <div id="top-admin-action-btns" class="flex flex-wrap gap-1.5 hidden">
+              <button id="btn-open-edit-teams" type="button" class="rpg-btn rpg-btn-dark"><span data-px="save"></span>編輯小隊名單</button>
+              <button id="btn-open-add-team" type="button" class="rpg-btn rpg-btn-teal"><span data-px="plus"></span>新增隊伍</button>
+              <button id="btn-open-add-member" type="button" class="rpg-btn rpg-btn-green"><span data-px="plus"></span>加入親友</button>
+            </div>
+          </div>
+
+          <div id="top-team-mgmt-wrapper" class="p-2.5 rounded-xl border-2 border-dashed border-[#3f4e6e] bg-[#121826] mb-3 hidden">
+            <div class="text-[11px] font-black text-[#e8dfd1] mb-1.5">
+              隊伍管理（管理者專用）：支援讓每位成員<strong>同時加入多個小組</strong>；刪除隊伍時會將該隊伍從成員清單移除，無任何小組者自動安全轉移至「未分隊」。
+            </div>
+            <div id="top-team-mgmt-bar" class="flex flex-wrap items-center gap-2"></div>
+          </div>
+
+          <div id="top-privacy-lock-notice" class="privacy-lock-box mb-3">
+            <span data-px="lock"></span>
+            <span>僅限管理者操作 — 請於右上角切換至「<strong>管理者</strong>」並完成密碼驗證，即可指派成員同時加入多個小組與管理全部行事曆。</span>
+          </div>
+
+          <div id="party-badges-bar" class="flex flex-wrap items-center gap-2"></div>
+        </div>
+      </section>
+
+      <!-- 桌機版導覽頁籤 -->
+      <nav class="desktop-tab-nav flex flex-wrap gap-1.5 px-1" aria-label="主要功能頁籤">
+        <button type="button" class="rpg-tab active" data-tab="calendar"><span data-px="calendar"></span>共享行事曆</button>
+        <button type="button" class="rpg-tab" data-tab="board"><span data-px="chat"></span>留言板</button>
+        <button type="button" class="rpg-tab" data-tab="quests"><span data-px="sword"></span>親友互助任務</button>
+        <button type="button" class="rpg-tab" data-tab="pets"><span data-px="paw"></span>寵物牧場 & 商店</button>
+        <button type="button" class="rpg-tab" data-tab="guild"><span data-px="shield"></span>公會隊伍</button>
+        <button type="button" class="rpg-tab" data-tab="sync"><span data-px="tree"></span>雲端 / TimeTree 同步</button>
+      </nav>
+
+      <!-- 頁籤內容區 -->
+      <div class="rpg-panel tab-panel-wrapper" style="border-top-left-radius: 0;">
+        <div class="totem-strip-thin" aria-hidden="true"></div>
+        <div class="p-3 sm:p-5">
+          <!-- 1. 共享行事曆 -->
+          <section id="tab-calendar" class="tab-panel">
+            <div id="cal-privacy-banner" class="mb-3 p-2.5 rounded-lg border text-xs font-bold flex flex-wrap items-center justify-between gap-2"></div>
+            <div id="cal-team-filter-bar" class="flex flex-wrap items-center gap-1.5 mb-3"></div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div class="flex items-center gap-1.5">
+                <button id="btn-cal-prev" type="button" class="rpg-btn rpg-btn-wood">◀</button>
+                <h2 id="cal-month-title" class="text-base sm:text-lg font-black text-[#d4a359] min-w-[115px] text-center">2026年 12月</h2>
+                <button id="btn-cal-next" type="button" class="rpg-btn rpg-btn-wood">▶</button>
+                <button id="btn-cal-today" type="button" class="rpg-btn rpg-btn-teal">今天</button>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button id="btn-open-add-event" type="button" class="rpg-btn rpg-btn-orange"><span data-px="plus"></span>新增行程 (+40G)</button>
+                <button id="btn-quick-sync-tab" type="button" class="rpg-btn rpg-btn-line"><span data-px="tree"></span>同步 (+50G)</button>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-7 gap-1 mb-1 text-center text-xs font-black text-[#9ba8bf]">
+              <div class="py-1 text-[#d95d4c]">日</div>
+              <div class="py-1">一</div>
+              <div class="py-1">二</div>
+              <div class="py-1">三</div>
+              <div class="py-1">四</div>
+              <div class="py-1">五</div>
+              <div class="py-1 text-[#5ea8ad]">六</div>
+            </div>
+            <div id="calendar-grid" class="grid grid-cols-7 gap-1"></div>
+
+            <div class="mt-4 pt-3 border-t-2 border-dashed border-[#2e3b56]">
+              <h3 class="text-sm font-black text-[#d4a359] mb-2 flex items-center gap-1.5"><span data-px="pin"></span>可見行程清單（已套用多小組隱私隔離）</h3>
+              <div id="upcoming-events-list" class="space-y-2"></div>
+            </div>
+          </section>
+
+          <!-- 2. 分群組共享留言板 -->
+          <section id="tab-board" class="tab-panel hidden-tab">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-lg font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="chat"></span>分群組共享留言板</h2>
+                <p class="text-xs font-bold text-[#9ba8bf]">依多小組隱私隔離：發表留言可獲得 <strong>+10G / +10 EXP</strong>！</p>
+              </div>
+            </div>
+
+            <div id="board-privacy-banner" class="mb-3 p-2.5 rounded-lg border text-xs font-bold flex flex-wrap items-center justify-between gap-2"></div>
+            <div id="board-team-filter-bar" class="flex flex-wrap items-center gap-1.5 mb-3"></div>
+
+            <form id="form-board-msg" class="rpg-subcard p-3 mb-4 space-y-2.5" style="border-color:#3a8589;">
+              <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+                <label for="board-team-select" class="text-xs font-black text-[#e8dfd1] shrink-0">發布至群組：</label>
+                <select id="board-team-select" class="rpg-select" style="width:auto;min-width:180px;padding:0.28rem 0.55rem;font-weight:800;"></select>
+              </div>
+              <textarea id="board-msg-input" rows="2" class="rpg-textarea" placeholder="在這裡留下要分享給群組夥伴的訊息..." maxlength="300" required></textarea>
+              <div class="flex justify-end">
+                <button type="submit" class="rpg-btn rpg-btn-orange"><span data-px="chat"></span>送出留言 (+10G)</button>
+              </div>
+            </form>
+
+            <div id="board-messages-list" class="space-y-2.5"></div>
+          </section>
+
+          <!-- 3. 親友互助任務 -->
+          <section id="tab-quests" class="tab-panel hidden-tab">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 class="text-lg font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="sword"></span>親友互助任務板</h2>
+                <p class="text-xs font-bold text-[#9ba8bf]">互相新增懸賞任務，點擊「完成任務」可獲得 <strong>+80G 與 +100 EXP</strong>！</p>
+              </div>
+              <button id="btn-open-add-quest" type="button" class="rpg-btn rpg-btn-orange"><span data-px="plus"></span>發布新任務</button>
+            </div>
+            <div id="quests-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </section>
+
+          <!-- 4. 寵物牧場 & 商店 -->
+          <section id="tab-pets" class="tab-panel hidden-tab">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h2 class="text-lg font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="paw"></span>部落寵物牧場 & 商店</h2>
+                <p class="text-xs font-bold text-[#9ba8bf]">透過日常活動賺取金幣，在下方商店解鎖 <strong>4 隻爬蟲類</strong> 與經典像素夥伴！</p>
+              </div>
+              <div class="gold-pill"><span data-px="coin"></span>金幣餘額：<span id="pet-tab-gold">0</span> G</div>
+            </div>
+
+            <div class="mb-5">
+              <h3 class="text-sm font-black text-[#e8dfd1] mb-2 flex items-center gap-1.5"><span data-px="home"></span>我的牧場（已解鎖夥伴）</h3>
+              <div id="owned-pets-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+            </div>
+
+            <div class="border-t-2 border-dashed border-[#3f4e6e] pt-4">
+              <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5"><span data-px="shop"></span>部落寵物商店（未解鎖夥伴）</h3>
+              <p class="text-xs text-[#9ba8bf] mb-3">賺金幣方式：每日簽到最高 +80G · 每日阿們 +30G · 留言 +10G · 新增行程 +40G · 完成任務 +80G · 同步行事曆 +50G</p>
+              <div id="shop-pets-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3"></div>
+            </div>
+          </section>
+
+          <!-- 5. 親友公會與多小組管理 -->
+          <section id="tab-guild" class="tab-panel hidden-tab">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h2 class="text-lg font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="shield"></span>親友公會與多小組管理</h2>
+                <p class="text-xs font-bold text-[#9ba8bf]">每位成員皆可修改自己的密碼；勾選成員加入<strong>多個小組</strong>、隊伍增刪與重置密碼僅限 <strong>管理者</strong> 操作。</p>
+              </div>
+              <div id="guild-admin-action-btns" class="flex flex-wrap gap-2 hidden">
+                <button id="btn-guild-edit-teams" type="button" class="rpg-btn rpg-btn-dark"><span data-px="save"></span>編輯小隊名單</button>
+                <button id="btn-guild-add-team" type="button" class="rpg-btn rpg-btn-teal"><span data-px="plus"></span>新增隊伍</button>
+                <button id="btn-guild-add-member" type="button" class="rpg-btn rpg-btn-green"><span data-px="plus"></span>新增成員</button>
+              </div>
+            </div>
+
+            <div id="self-pw-change-panel" class="p-3 rounded-xl border-2 border-[#3a8589] bg-[#122026] mb-4">
+              <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5">
+                <span data-px="key"></span>修改我的密碼（目前身分：<span id="self-pw-user-label"></span>）
+              </h3>
+              <p id="self-pw-hint" class="text-xs font-bold text-[#9ba8bf] mb-2"></p>
+              <form id="form-self-change-pw" class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end">
+                <div id="self-pw-current-wrap">
+                  <label for="input-self-current-pw" class="block text-xs font-bold text-[#e8dfd1] mb-1">目前密碼</label>
+                  <input id="input-self-current-pw" type="password" class="rpg-input" placeholder="輸入目前密碼..." autocomplete="current-password" />
+                </div>
+                <div>
+                  <label for="input-self-new-pw" class="block text-xs font-bold text-[#e8dfd1] mb-1">新密碼（至少 4 碼）</label>
+                  <input id="input-self-new-pw" type="password" class="rpg-input" placeholder="輸入新密碼..." minlength="4" autocomplete="new-password" required />
+                </div>
+                <div>
+                  <label for="input-self-confirm-pw" class="block text-xs font-bold text-[#e8dfd1] mb-1">確認新密碼</label>
+                  <input id="input-self-confirm-pw" type="password" class="rpg-input" placeholder="再次輸入新密碼..." minlength="4" autocomplete="new-password" required />
+                </div>
+                <button type="submit" class="rpg-btn rpg-btn-orange" style="height:38px;"><span data-px="save"></span>更新我的密碼</button>
+              </form>
+              <div id="self-pw-msg" class="hidden mt-2 text-xs font-black rounded-lg px-2.5 py-1.5"></div>
+            </div>
+
+            <div id="guild-team-mgmt-wrapper" class="p-3 rounded-xl border-2 border-[#3f4e6e] bg-[#121826] mb-4 hidden">
+              <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5"><span data-px="shield"></span>隊伍管理（安全刪除機制）</h3>
+              <p class="text-xs font-bold text-[#9ba8bf] mb-2">
+                直接於下方每位成員卡片勾選／取消多個小組，即可讓成員<strong>同時加入多個小組</strong>。刪除隊伍時只會移除該組；若成員因此無所屬小組，將自動安全轉移至「未分隊」。
+              </p>
+              <div id="guild-team-mgmt-bar" class="flex flex-wrap items-center gap-2"></div>
+            </div>
+
+            <div id="guild-verse-mgmt-wrapper" class="p-3 rounded-xl border-2 border-[#3a8589] bg-[#122026] mb-4 hidden">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h3 class="text-sm font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="scroll"></span>每日聖經金句庫管理（管理者專用）</h3>
+                <button id="btn-guild-add-verse" type="button" class="rpg-btn rpg-btn-orange" style="padding:0.25rem 0.6rem;font-size:0.74rem;"><span data-px="plus"></span>新增金句</button>
+              </div>
+              <div class="text-[11px] font-bold text-[#9ba8bf] mb-2">目前共 <span id="admin-verse-count" class="text-[#d4a359]">0</span> 節金句（至少保留 1 節）。</div>
+              <div id="admin-verses-list" class="space-y-1.5 max-h-52 overflow-y-auto pr-1"></div>
+            </div>
+
+            <div id="guild-announcement-wrapper" class="p-3 rounded-xl border-2 border-[#d4a359] bg-[#1a1826] mb-4 hidden">
+              <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5"><span data-px="horn"></span>編輯上方跑馬燈公告（管理者專用）</h3>
+              <p class="text-xs font-bold text-[#9ba8bf] mb-2">發布新公告後，系統會自動提升版本號並讓上方「更新」按鈕亮起提示紅點。</p>
+              <form id="form-admin-announcement" class="flex flex-col sm:flex-row gap-2">
+                <input id="input-announcement-text" type="text" class="rpg-input flex-1" placeholder="輸入要顯示在最上方的跑馬燈公告..." maxlength="120" required />
+                <button type="submit" class="rpg-btn rpg-btn-orange shrink-0"><span data-px="save"></span>發布公告並推送更新</button>
+              </form>
+              <div class="mt-1.5 text-[11px] font-bold text-[#9ba8bf]">目前公告版本：<span id="admin-ann-version" class="text-[#d4a359]">v1</span></div>
+            </div>
+
+            <div id="guild-privacy-lock-notice" class="privacy-lock-box mb-4">
+              <span data-px="lock"></span>
+              <span>僅限管理者操作 — 多小組勾選指派、隊伍增刪、新增/移除成員與重置成員密碼僅開放給「管理者」（切換時需密碼驗證）。</span>
+            </div>
+
+            <div id="guild-ranking-list" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+          </section>
+
+          <!-- 6. 雲端 / TimeTree 同步中心 -->
+          <section id="tab-sync" class="tab-panel hidden-tab">
+            <div class="mb-4">
+              <h2 class="text-lg font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="tree"></span>雲端 API / TimeTree / LINE 同步中心</h2>
+              <p class="text-xs font-bold text-[#9ba8bf]">採用<strong>離線快取優先（Offline-First）</strong>：每次修改會立即寫入本機 <code>localStorage</code>，並於連線時自動防抖同步至雲端 API。</p>
+            </div>
+
+            <div class="rpg-subcard p-4 mb-4" style="border-color:#d4a359;">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <h3 class="text-sm font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="sync"></span>雲端資料庫 API 同步設定（選填）</h3>
+                <span id="sync-rev-info" class="text-[11px] font-bold text-[#9ba8bf]">版本：rev 0 · 尚未連線雲端</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-3">
+                <div>
+                  <label for="cfg-cloud-api-url" class="block text-xs font-bold text-[#e8dfd1] mb-1">雲端 API Endpoint（支援 GET / PUT JSON）</label>
+                  <input id="cfg-cloud-api-url" type="url" class="rpg-input" placeholder="https://your-worker.example.com/api/valley" />
+                </div>
+                <div>
+                  <label for="cfg-cloud-room-id" class="block text-xs font-bold text-[#e8dfd1] mb-1">同步房間代碼（Room ID）</label>
+                  <input id="cfg-cloud-room-id" type="text" class="rpg-input" placeholder="default-tribe" />
+                </div>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button id="btn-save-cloud-cfg" type="button" class="rpg-btn rpg-btn-orange"><span data-px="save"></span>儲存並啟用雲端設定</button>
+                <button id="btn-cloud-pull" type="button" class="rpg-btn rpg-btn-teal"><span data-px="sync"></span>立即從雲端拉取</button>
+                <button id="btn-cloud-push" type="button" class="rpg-btn rpg-btn-green"><span data-px="star"></span>立即推送至雲端</button>
+              </div>
+            </div>
+
+            <div id="sync-cards-grid" class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <div class="rpg-subcard p-4">
+                <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5"><span data-px="copy"></span>智慧貼上解析 (LINE / TimeTree 文字)</h3>
+                <p class="text-xs text-[#9ba8bf] mb-2">範例：<code>2026/12/30 19:00 跨年部落聚餐 @台南</code></p>
+                <textarea id="sync-paste-input" rows="3" class="rpg-textarea mb-2" placeholder="貼上來自 LINE 或 TimeTree 的行程訊息..."></textarea>
+                <button id="btn-parse-paste" type="button" class="rpg-btn rpg-btn-orange w-full"><span data-px="star"></span>立即解析並匯入 (+50G)</button>
+              </div>
+
+              <div class="rpg-subcard p-4">
+                <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5"><span data-px="calendar"></span>.ics 行事曆檔 匯入 / 匯出</h3>
+                <p class="text-xs text-[#9ba8bf] mb-2">支援匯入外部行事曆（.ics），或匯出目前可見範圍的行程。</p>
+                <input id="sync-ics-file" type="file" accept=".ics,text/calendar" class="rpg-input mb-2" />
+                <div class="flex gap-2">
+                  <button id="btn-import-ics" type="button" class="rpg-btn rpg-btn-teal flex-1"><span data-px="plus"></span>匯入 .ics (+50G)</button>
+                  <button id="btn-export-ics" type="button" class="rpg-btn rpg-btn-wood flex-1"><span data-px="save"></span>匯出 .ics</button>
+                </div>
+              </div>
+
+              <div class="rpg-subcard p-4">
+                <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5"><span data-px="chat"></span>LINE 群組分享訊息產生器</h3>
+                <div class="flex flex-wrap gap-1.5 mb-2">
+                  <button id="btn-gen-line-events" type="button" class="rpg-btn rpg-btn-wood">近期行程摘要</button>
+                  <button id="btn-gen-line-quests" type="button" class="rpg-btn rpg-btn-wood">待解任務清單</button>
+                </div>
+                <textarea id="sync-export-text" rows="4" class="rpg-textarea mb-2" readonly></textarea>
+                <div class="flex gap-2">
+                  <button id="btn-copy-sync-text" type="button" class="rpg-btn rpg-btn-teal flex-1"><span data-px="copy"></span>複製訊息</button>
+                  <a id="btn-open-line-share" href="https://line.me/R/msg/text/?" target="_blank" rel="noopener noreferrer" class="rpg-btn rpg-btn-line flex-1"><span data-px="chat"></span>開啟 LINE 分享</a>
+                </div>
+              </div>
+
+              <div class="rpg-subcard p-4">
+                <h3 class="text-sm font-black text-[#d4a359] mb-1 flex items-center gap-1.5"><span data-px="sync"></span>外部同步連結設定（本機保存）</h3>
+                <div class="space-y-2 mb-3">
+                  <div>
+                    <label for="cfg-timetree-url" class="block text-xs font-bold text-[#e8dfd1] mb-1">TimeTree 公開/訂閱網址</label>
+                    <input id="cfg-timetree-url" type="url" class="rpg-input" placeholder="https://timetreeapp.com/..." />
+                  </div>
+                  <div>
+                    <label for="cfg-line-webhook" class="block text-xs font-bold text-[#e8dfd1] mb-1">LINE Notify / Webhook 備忘</label>
+                    <input id="cfg-line-webhook" type="text" class="rpg-input" placeholder="選填，僅保存於本機" />
+                  </div>
+                </div>
+                <button id="btn-save-sync-cfg" type="button" class="rpg-btn rpg-btn-orange w-full"><span data-px="save"></span>儲存同步設定</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- 手機版底部導覽 -->
+    <nav class="mobile-bottom-nav" aria-label="手機版底部導覽">
+      <button type="button" class="mobile-nav-btn active" data-tab="calendar"><span data-px="calendar"></span><span>行事曆</span></button>
+      <button type="button" class="mobile-nav-btn" data-tab="board"><span data-px="chat"></span><span>留言板</span></button>
+      <button type="button" class="mobile-nav-btn" data-tab="quests"><span data-px="sword"></span><span>任務</span></button>
+      <button type="button" class="mobile-nav-btn" data-tab="pets"><span data-px="paw"></span><span>牧場</span></button>
+      <button type="button" class="mobile-nav-btn" data-tab="guild"><span data-px="shield"></span><span>公會</span></button>
+      <button type="button" class="mobile-nav-btn" data-tab="sync"><span data-px="tree"></span><span>同步</span></button>
+    </nav>
+  </div>
+
+  <!-- MODALS -->
+  <div id="modal-register" class="modal-backdrop hidden" style="z-index: 2250;">
+    <div class="rpg-panel w-full max-w-sm">
+      <div class="totem-strip-thin" aria-hidden="true"></div>
+      <div class="p-5">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="plus"></span>註冊新成員</h3>
+          <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-register" style="padding:0.2rem 0.48rem;"><span data-px="close"></span></button>
+        </div>
+        <p class="text-xs font-bold text-[#9ba8bf] leading-relaxed mb-3">
+          建立您的專屬名稱、稱號與徽章顏色。註冊後會先歸類於「<strong class="text-[#e8dfd1]">未分隊</strong>」，後續再由管理者分配小組。
+        </p>
+        <form id="form-register" class="space-y-3">
+          <div>
+            <label for="reg-name" class="block text-xs font-black text-[#e8dfd1] mb-1">名稱 *</label>
+            <input id="reg-name" type="text" class="rpg-input" placeholder="例如：阿Ken、小敏" maxlength="16" required />
+          </div>
+          <div>
+            <label for="reg-title" class="block text-xs font-black text-[#e8dfd1] mb-1">稱號</label>
+            <input id="reg-title" type="text" class="rpg-input" placeholder="例如：山林探險家、營火守衛" value="山林探險家" maxlength="16" />
+          </div>
+          <div>
+            <label class="block text-xs font-black text-[#e8dfd1] mb-1">選擇徽章顏色 & 即時預覽</label>
+            <div id="reg-color-swatches" class="flex flex-wrap items-center gap-2 mb-2"></div>
+            <input id="reg-color" type="hidden" value="#c94a38" />
+            <div class="p-2 rounded-lg bg-[#0c111d] border border-[#3f4e6e] flex items-center gap-2">
+              <span class="text-[11px] font-bold text-[#9ba8bf]">預覽：</span>
+              <span id="reg-badge-preview" class="name-badge" style="background:#c94a38;">新成員 <span style="opacity:0.9;">Lv.1</span></span>
+              <span id="reg-title-preview" class="text-[11px] font-bold text-[#9ba8bf]">山林探險家</span>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="reg-pw" class="block text-xs font-black text-[#e8dfd1] mb-1">個人密碼 *</label>
+              <input id="reg-pw" type="password" class="rpg-input" placeholder="至少 4 碼" minlength="4" autocomplete="new-password" required />
+            </div>
+            <div>
+              <label for="reg-pw-confirm" class="block text-xs font-black text-[#e8dfd1] mb-1">確認密碼 *</label>
+              <input id="reg-pw-confirm" type="password" class="rpg-input" placeholder="再輸入一次" minlength="4" autocomplete="new-password" required />
+            </div>
+          </div>
+          <div id="reg-error" class="hidden text-xs font-black text-rose-300 bg-rose-950/60 border border-rose-500 rounded-lg px-2.5 py-1.5"></div>
+          <div class="flex justify-end gap-2">
+            <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-register">取消</button>
+            <button type="submit" class="rpg-btn rpg-btn-green"><span data-px="save"></span>建立並登入</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-user-setup" class="modal-backdrop hidden" style="z-index: 2200;">
+    <div class="rpg-panel w-full max-w-sm">
+      <div class="totem-strip-thin" aria-hidden="true"></div>
+      <div class="p-5">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="key"></span>首次設定個人密碼</h3>
+          <button type="button" id="btn-user-setup-close" class="rpg-btn rpg-btn-wood" style="padding:0.2rem 0.48rem;"><span data-px="close"></span></button>
+        </div>
+        <p class="text-xs font-bold text-[#e8dfd1] leading-relaxed mb-3">
+          帳號「<strong id="setup-target-name" class="text-[#d4a359]"></strong>」尚未設定密碼。請先設定專屬密碼（至少 4 個字元），系統僅保存 SHA-256 雜湊值。
+        </p>
+        <form id="form-user-setup" class="space-y-3">
+          <div>
+            <label for="input-setup-pw" class="block text-xs font-black text-[#e8dfd1] mb-1">設定新密碼</label>
+            <input id="input-setup-pw" type="password" class="rpg-input" placeholder="至少 4 個字元..." minlength="4" autocomplete="new-password" required />
+          </div>
+          <div>
+            <label for="input-setup-pw-confirm" class="block text-xs font-black text-[#e8dfd1] mb-1">再次輸入確認密碼</label>
+            <input id="input-setup-pw-confirm" type="password" class="rpg-input" placeholder="請再次輸入相同密碼..." minlength="4" autocomplete="new-password" required />
+          </div>
+          <div id="user-setup-error" class="hidden text-xs font-black text-rose-300 bg-rose-950/60 border border-rose-500 rounded-lg px-2.5 py-1.5"></div>
+          <div class="flex justify-end gap-2">
+            <button type="button" id="btn-user-setup-cancel" class="rpg-btn rpg-btn-wood">取消</button>
+            <button type="submit" class="rpg-btn rpg-btn-orange"><span data-px="save"></span>設定並登入</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-user-login" class="modal-backdrop hidden" style="z-index: 2200;">
+    <div class="rpg-panel w-full max-w-sm">
+      <div class="totem-strip-thin" aria-hidden="true"></div>
+      <div class="p-5">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="lock"></span>輸入個人密碼</h3>
+          <button type="button" id="btn-user-login-close" class="rpg-btn rpg-btn-wood" style="padding:0.2rem 0.48rem;"><span data-px="close"></span></button>
+        </div>
+        <p class="text-xs font-bold text-[#e8dfd1] leading-relaxed mb-3">
+          切換至帳號「<strong id="login-target-name" class="text-[#d4a359]"></strong>」需要輸入該帳號的個人密碼。
+        </p>
+        <form id="form-user-login" class="space-y-3">
+          <div>
+            <label for="input-login-pw" class="block text-xs font-black text-[#e8dfd1] mb-1">個人密碼</label>
+            <input id="input-login-pw" type="password" class="rpg-input" placeholder="請輸入密碼..." autocomplete="current-password" required />
+          </div>
+          <div id="user-login-error" class="hidden text-xs font-black text-rose-300 bg-rose-950/60 border border-rose-500 rounded-lg px-2.5 py-1.5">
+            密碼錯誤！請重新輸入，目前維持原帳號登入狀態。
+          </div>
+          <div class="flex justify-end gap-2">
+            <button type="button" id="btn-user-login-cancel" class="rpg-btn rpg-btn-wood">取消</button>
+            <button type="submit" class="rpg-btn rpg-btn-orange"><span data-px="key"></span>驗證並登入</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-team" class="modal-backdrop hidden">
+    <div class="rpg-panel w-full max-w-sm p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="shield"></span>新增冒險隊伍</h3>
+        <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-team"><span data-px="close"></span></button>
+      </div>
+      <form id="form-team" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">隊伍名稱 *</label>
+          <input id="t-name" type="text" class="rpg-input" required placeholder="例如：家族小隊、教會小組" maxlength="16" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">隊伍主題色</label>
+          <select id="t-color" class="rpg-select">
+            <option value="#c94a38">織布緋紅</option>
+            <option value="#2b6b6e">山林深青</option>
+            <option value="#b88232">赭金暖陽</option>
+            <option value="#7048e8">星空紫</option>
+            <option value="#1c7ed6">溪谷藍</option>
+          </select>
+        </div>
+        <button type="submit" class="rpg-btn rpg-btn-teal w-full py-2">建立新隊伍</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-edit-teams" class="modal-backdrop hidden" style="z-index: 2260;">
+    <div class="rpg-panel w-full max-w-lg p-4">
+      <div class="totem-strip-thin mb-3 rounded" aria-hidden="true"></div>
+      <div class="flex items-center justify-between mb-2">
+        <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="shield"></span>編輯小隊名單（管理者）</h3>
+        <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-edit-teams"><span data-px="close"></span></button>
+      </div>
+      <p class="text-xs font-bold text-[#9ba8bf] mb-3">
+        可在此直接新增小隊、修改現有名稱與顏色、加入/移出小隊成員，或安全刪除小隊（無小組者自動轉移至「未分隊」）。
+      </p>
+
+      <form id="form-quick-add-team" class="rpg-subcard p-2.5 mb-3 flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
+        <input id="quick-t-name" type="text" class="rpg-input flex-1" placeholder="輸入新小隊名稱..." maxlength="16" required />
+        <select id="quick-t-color" class="rpg-select" style="width:auto;min-width:118px;">
+          <option value="#c94a38">織布緋紅</option>
+          <option value="#2b6b6e">山林深青</option>
+          <option value="#b88232">赭金暖陽</option>
+          <option value="#7048e8">星空紫</option>
+          <option value="#1c7ed6">溪谷藍</option>
+          <option value="#2b8a3e">翠林綠</option>
+        </select>
+        <button type="submit" class="rpg-btn rpg-btn-teal shrink-0"><span data-px="plus"></span>新增</button>
+      </form>
+
+      <div id="edit-teams-list" class="space-y-2 max-h-72 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <div id="modal-member" class="modal-backdrop hidden">
+    <div class="rpg-panel w-full max-w-sm p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="plus"></span>加入親友 / 新增成員</h3>
+        <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-member"><span data-px="close"></span></button>
+      </div>
+      <form id="form-member" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">顯示名稱 *</label>
+          <input id="m-name" type="text" class="rpg-input" required placeholder="例如：阿華、媽媽、小美" maxlength="16" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">稱號</label>
+          <input id="m-title" type="text" class="rpg-input" value="山林冒險家" maxlength="16" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">所屬小組（可同時勾選多個）</label>
+          <div id="m-teams-checkboxes" class="flex flex-wrap gap-1.5 p-2 bg-[#0c111d] border border-[#3f4e6e] rounded-lg"></div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">徽章顏色</label>
+          <select id="m-color" class="rpg-select">
+            <option value="#c94a38">織布緋紅</option>
+            <option value="#2b6b6e">山林深青</option>
+            <option value="#b88232">赭金暖陽</option>
+            <option value="#d6336c">櫻花粉</option>
+            <option value="#7048e8">星空紫</option>
+            <option value="#1c7ed6">溪谷藍</option>
+          </select>
+        </div>
+        <button type="submit" class="rpg-btn rpg-btn-green w-full py-2">加入原之谷小隊</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-confirm" class="modal-backdrop hidden" style="z-index: 2300;">
+    <div class="rpg-panel w-full max-w-sm p-4">
+      <h3 id="confirm-title" class="text-base font-black text-[#d4a359] mb-2">確認操作</h3>
+      <p id="confirm-message" class="text-sm font-bold text-[#f0ece1] leading-relaxed mb-4"></p>
+      <div class="flex justify-end gap-2">
+        <button id="btn-confirm-cancel" type="button" class="rpg-btn rpg-btn-wood">取消</button>
+        <button id="btn-confirm-ok" type="button" class="rpg-btn rpg-btn-red">確認</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="modal-event" class="modal-backdrop hidden">
+    <div class="rpg-panel w-full max-w-md p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="calendar"></span>新增共享行程 (+40G)</h3>
+        <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-event"><span data-px="close"></span></button>
+      </div>
+      <form id="form-event" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">行程標題 *</label>
+          <input id="ev-title" type="text" class="rpg-input" required placeholder="例如：家族聚餐、營火晚會" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-[#e8dfd1] mb-1">日期 *</label>
+            <input id="ev-date" type="date" class="rpg-input" required />
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-[#e8dfd1] mb-1">時間</label>
+            <input id="ev-time" type="time" class="rpg-input" value="18:00" />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">可見範圍 / 所屬隊伍（隱私保護）</label>
+          <select id="ev-team" class="rpg-select"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">地點（選填）</label>
+          <input id="ev-location" type="text" class="rpg-input" placeholder="例如：高雄、山林營地" />
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">參與親友（可複選）</label>
+          <div id="ev-participants-box" class="flex flex-wrap gap-2 p-2 bg-[#0c111d] border border-[#3f4e6e] rounded-lg"></div>
+        </div>
+        <button type="submit" class="rpg-btn rpg-btn-orange w-full py-2">儲存行程 (+40G / +50 EXP)</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-quest" class="modal-backdrop hidden">
+    <div class="rpg-panel w-full max-w-md p-4">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="sword"></span>發布親友互助任務</h3>
+        <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-quest"><span data-px="close"></span></button>
+      </div>
+      <form id="form-quest" class="space-y-3">
+        <div>
+          <label class="block text-xs font-bold text-[#e8dfd1] mb-1">任務內容 *</label>
+          <input id="q-title" type="text" class="rpg-input" required placeholder="例如：幫忙買鮮奶、一起散步 30 分鐘" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-[#e8dfd1] mb-1">指派給</label>
+            <select id="q-assignee" class="rpg-select"></select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-[#e8dfd1] mb-1">懸賞獎勵</label>
+            <select id="q-exp" class="rpg-select">
+              <option value="100" selected>+80G / +100 EXP（標準）</option>
+              <option value="120">+100G / +120 EXP（挑戰）</option>
+              <option value="150">+130G / +150 EXP（史詩）</option>
+            </select>
+          </div>
+        </div>
+        <button type="submit" class="rpg-btn rpg-btn-orange w-full py-2">發布任務</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="modal-verse" class="modal-backdrop hidden" style="z-index: 2250;">
+    <div class="rpg-panel w-full max-w-md p-4">
+      <div class="totem-strip-thin mb-3 rounded" aria-hidden="true"></div>
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-base font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="scroll"></span>新增每日聖經金句</h3>
+        <button type="button" class="rpg-btn rpg-btn-wood btn-close-modal" data-modal="modal-verse"><span data-px="close"></span></button>
+      </div>
+      <form id="form-verse" class="space-y-3">
+        <div>
+          <label for="v-ref" class="block text-xs font-bold text-[#e8dfd1] mb-1">經文章節出處 *</label>
+          <input id="v-ref" type="text" class="rpg-input" required placeholder="例如：詩篇 121:1-2" maxlength="40" />
+        </div>
+        <div>
+          <label for="v-text" class="block text-xs font-bold text-[#e8dfd1] mb-1">經文內容 *</label>
+          <textarea id="v-text" rows="3" class="rpg-textarea" required placeholder="例如：我要向山舉目；我的幫助從何而來？我的幫助從造天地的耶和華而來。" maxlength="240"></textarea>
+        </div>
+        <button type="submit" class="rpg-btn rpg-btn-orange w-full py-2"><span data-px="save"></span>儲存並切換顯示此金句</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast-box" class="toast-msg hidden" role="status" aria-live="polite"></div>
+
+  <script>
+    // 像素風 SVG 圖示字典
+    const PX_ICONS = {
+      coin: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4" y="2" width="8" height="2" fill="#ffd447"/><rect x="2" y="4" width="12" height="8" fill="#d4a359"/><rect x="4" y="12" width="8" height="2" fill="#a67628"/><rect x="6" y="4" width="4" height="8" fill="#ffd447"/><rect x="7" y="6" width="2" height="4" fill="#a67628"/></svg>`,
+      calendar: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="3" width="12" height="11" fill="#e8dfd1"/><rect x="2" y="3" width="12" height="3" fill="#c94a38"/><rect x="4" y="1" width="2" height="3" fill="#d4a359"/><rect x="10" y="1" width="2" height="3" fill="#d4a359"/><rect x="4" y="8" width="2" height="2" fill="#2b6b6e"/><rect x="7" y="8" width="2" height="2" fill="#3f4e6e"/><rect x="10" y="8" width="2" height="2" fill="#3f4e6e"/><rect x="4" y="11" width="2" height="2" fill="#3f4e6e"/><rect x="7" y="11" width="2" height="2" fill="#c94a38"/></svg>`,
+      sword: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="11" y="1" width="4" height="4" fill="#e8dfd1"/><rect x="9" y="3" width="4" height="4" fill="#c9d6e8"/><rect x="7" y="5" width="4" height="4" fill="#e8dfd1"/><rect x="5" y="7" width="4" height="4" fill="#c9d6e8"/><rect x="3" y="8" width="5" height="2" fill="#d4a359"/><rect x="6" y="11" width="2" height="2" fill="#d4a359"/><rect x="2" y="11" width="3" height="3" fill="#8d5a36"/></svg>`,
+      paw: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="4" width="3" height="3" fill="#d4a359"/><rect x="6" y="2" width="3" height="3" fill="#d4a359"/><rect x="11" y="4" width="3" height="3" fill="#d4a359"/><rect x="4" y="8" width="8" height="5" fill="#e5b869"/><rect x="5" y="13" width="6" height="1" fill="#a67628"/></svg>`,
+      shield: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="3" y="2" width="10" height="8" fill="#d4a359"/><rect x="4" y="3" width="8" height="6" fill="#2b6b6e"/><rect x="5" y="10" width="6" height="2" fill="#d4a359"/><rect x="7" y="12" width="2" height="2" fill="#d4a359"/><rect x="7" y="4" width="2" height="4" fill="#e8dfd1"/></svg>`,
+      tree: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="6" y="1" width="4" height="3" fill="#40c057"/><rect x="4" y="4" width="8" height="4" fill="#2b8a3e"/><rect x="2" y="7" width="12" height="4" fill="#1e612b"/><rect x="6" y="11" width="4" height="4" fill="#6b4226"/></svg>`,
+      lock: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="5" y="2" width="6" height="2" fill="#e8dfd1"/><rect x="4" y="4" width="2" height="3" fill="#e8dfd1"/><rect x="10" y="4" width="2" height="3" fill="#e8dfd1"/><rect x="3" y="7" width="10" height="7" fill="#d4a359"/><rect x="7" y="9" width="2" height="3" fill="#161006"/></svg>`,
+      key: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="5" width="5" height="5" fill="#ffd447"/><rect x="3" y="6" width="3" height="3" fill="#0c111d"/><rect x="7" y="7" width="7" height="2" fill="#ffd447"/><rect x="10" y="9" width="2" height="2" fill="#d4a359"/><rect x="13" y="9" width="1" height="2" fill="#d4a359"/></svg>`,
+      scroll: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="3" y="2" width="10" height="2" fill="#8d5a36"/><rect x="4" y="4" width="8" height="8" fill="#f0ece1"/><rect x="5" y="6" width="6" height="1" fill="#3f4e6e"/><rect x="5" y="8" width="6" height="1" fill="#3f4e6e"/><rect x="3" y="12" width="10" height="2" fill="#8d5a36"/></svg>`,
+      star: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="1" width="2" height="4" fill="#ffd447"/><rect x="5" y="5" width="6" height="3" fill="#ffd447"/><rect x="2" y="6" width="12" height="2" fill="#d4a359"/><rect x="4" y="8" width="8" height="3" fill="#ffd447"/><rect x="3" y="11" width="3" height="3" fill="#d4a359"/><rect x="10" y="11" width="3" height="3" fill="#d4a359"/></svg>`,
+      plus: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="6" y="2" width="4" height="12" fill="currentColor"/><rect x="2" y="6" width="12" height="4" fill="currentColor"/></svg>`,
+      close: `<svg class="px-icon" width="12" height="12" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="2" width="3" height="3" fill="currentColor"/><rect x="11" y="2" width="3" height="3" fill="currentColor"/><rect x="5" y="5" width="6" height="6" fill="currentColor"/><rect x="2" y="11" width="3" height="3" fill="currentColor"/><rect x="11" y="11" width="3" height="3" fill="currentColor"/></svg>`,
+      copy: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="2" width="8" height="10" fill="#9ba8bf"/><rect x="5" y="4" width="9" height="10" fill="#e8dfd1"/><rect x="7" y="7" width="5" height="1" fill="#3f4e6e"/><rect x="7" y="9" width="5" height="1" fill="#3f4e6e"/></svg>`,
+      chat: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="3" width="12" height="8" fill="#e8dfd1"/><rect x="4" y="11" width="3" height="3" fill="#e8dfd1"/><rect x="5" y="6" width="6" height="2" fill="#2b8a3e"/></svg>`,
+      sync: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4" y="2" width="8" height="2" fill="currentColor"/><rect x="11" y="4" width="2" height="4" fill="currentColor"/><rect x="4" y="12" width="8" height="2" fill="currentColor"/><rect x="3" y="8" width="2" height="4" fill="currentColor"/></svg>`,
+      save: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="2" width="12" height="12" fill="currentColor"/><rect x="4" y="2" width="6" height="5" fill="#161e2e"/><rect x="5" y="9" width="6" height="4" fill="#161e2e"/></svg>`,
+      moon: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="6" y="2" width="5" height="2" fill="#ffd447"/><rect x="4" y="4" width="4" height="8" fill="#ffd447"/><rect x="6" y="12" width="5" height="2" fill="#ffd447"/><rect x="8" y="4" width="2" height="2" fill="#ffd447"/><rect x="8" y="10" width="2" height="2" fill="#ffd447"/></svg>`,
+      cloud: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="5" y="4" width="6" height="3" fill="#cbd5e1"/><rect x="2" y="7" width="12" height="5" fill="#94a3b8"/></svg>`,
+      rain: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4" y="2" width="8" height="4" fill="#94a3b8"/><rect x="2" y="5" width="12" height="3" fill="#64748b"/><rect x="4" y="10" width="2" height="3" fill="#60a5fa"/><rect x="8" y="11" width="2" height="3" fill="#60a5fa"/><rect x="11" y="9" width="2" height="3" fill="#60a5fa"/></svg>`,
+      bolt: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="7" y="1" width="4" height="4" fill="#ffd447"/><rect x="5" y="5" width="6" height="3" fill="#ffd447"/><rect x="6" y="8" width="4" height="3" fill="#ffd447"/><rect x="5" y="11" width="3" height="4" fill="#d4a359"/></svg>`,
+      leaf: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="6" y="2" width="4" height="3" fill="#c94a38"/><rect x="3" y="5" width="10" height="4" fill="#e06d5b"/><rect x="5" y="9" width="6" height="3" fill="#c94a38"/><rect x="7" y="12" width="2" height="3" fill="#8d5a36"/></svg>`,
+      crown: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="4" width="2" height="5" fill="#ffd447"/><rect x="7" y="2" width="2" height="7" fill="#ffd447"/><rect x="12" y="4" width="2" height="5" fill="#ffd447"/><rect x="2" y="9" width="12" height="4" fill="#d4a359"/></svg>`,
+      phone: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4" y="1" width="8" height="14" fill="#e8dfd1"/><rect x="5" y="3" width="6" height="9" fill="#2b6b6e"/><rect x="7" y="13" width="2" height="1" fill="#161e2e"/></svg>`,
+      desktop: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="1" y="2" width="14" height="9" fill="#e8dfd1"/><rect x="2" y="3" width="12" height="7" fill="#2b6b6e"/><rect x="6" y="11" width="4" height="2" fill="#9ba8bf"/><rect x="4" y="13" width="8" height="2" fill="#e8dfd1"/></svg>`,
+      sound: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="6" width="3" height="4" fill="currentColor"/><rect x="5" y="4" width="3" height="8" fill="currentColor"/><rect x="10" y="5" width="2" height="6" fill="currentColor"/><rect x="13" y="3" width="2" height="10" fill="currentColor"/></svg>`,
+      mute: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="6" width="3" height="4" fill="#9ba8bf"/><rect x="5" y="4" width="3" height="8" fill="#9ba8bf"/><rect x="10" y="6" width="2" height="2" fill="#c94a38"/><rect x="12" y="8" width="2" height="2" fill="#c94a38"/><rect x="10" y="8" width="2" height="2" fill="#c94a38"/><rect x="12" y="6" width="2" height="2" fill="#c94a38"/></svg>`,
+      pin: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="5" y="2" width="6" height="4" fill="#c94a38"/><rect x="4" y="6" width="8" height="2" fill="#a83828"/><rect x="7" y="8" width="2" height="6" fill="#e8dfd1"/></svg>`,
+      home: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="6" y="2" width="4" height="2" fill="#c94a38"/><rect x="3" y="4" width="10" height="3" fill="#c94a38"/><rect x="3" y="7" width="10" height="7" fill="#e8dfd1"/><rect x="6" y="10" width="4" height="4" fill="#8d5a36"/></svg>`,
+      shop: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="2" width="12" height="3" fill="#c94a38"/><rect x="2" y="5" width="4" height="2" fill="#e8dfd1"/><rect x="6" y="5" width="4" height="2" fill="#c94a38"/><rect x="10" y="5" width="4" height="2" fill="#e8dfd1"/><rect x="3" y="7" width="10" height="7" fill="#d4a359"/><rect x="6" y="9" width="4" height="5" fill="#161e2e"/></svg>`,
+      check: `<svg class="px-icon" width="13" height="13" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="11" y="3" width="3" height="3" fill="#40c057"/><rect x="8" y="6" width="3" height="3" fill="#40c057"/><rect x="5" y="9" width="3" height="3" fill="#40c057"/><rect x="2" y="7" width="3" height="3" fill="#40c057"/></svg>`,
+      horn: `<svg class="px-icon" width="14" height="14" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="6" width="3" height="4" fill="#d4a359"/><rect x="5" y="5" width="3" height="6" fill="#e8dfd1"/><rect x="8" y="3" width="4" height="10" fill="#c94a38"/><rect x="12" y="5" width="2" height="2" fill="#ffd447"/><rect x="12" y="9" width="2" height="2" fill="#ffd447"/></svg>`
+    };
+
+    function hydrateStaticIcons() {
+      document.querySelectorAll('[data-px]').forEach(el => {
+        const key = el.getAttribute('data-px');
+        if (PX_ICONS[key]) el.innerHTML = PX_ICONS[key];
+      });
+    }
+
+    const STORAGE_KEY = 'yuanvalley_rpg_v4';
+    const USER_PW_HASHES_KEY = 'yuanvalley_user_pw_hashes';
+    const CLOUD_CFG_KEY = 'yuanvalley_cloud_cfg_v1';
+    const ADMIN_VALUE = 'admin';
+    const PUBLIC_TEAM_ID = 'public';
+    const UNASSIGNED_TEAM_ID = 'unassigned';
+    const BADGE_COLORS = ['#c94a38', '#2b6b6e', '#b88232', '#d6336c', '#7048e8', '#1c7ed6', '#2b8a3e', '#e8590c'];
+    const WEATHER_META = {
+      clear:   { iconKey: 'moon',  label: '晴朗星空', className: 'weather-clear' },
+      cloudy:  { iconKey: 'cloud', label: '微雲月夜', className: 'weather-cloudy' },
+      rain:    { iconKey: 'rain',  label: '深夜細雨', className: 'weather-rain' },
+      thunder: { iconKey: 'bolt',  label: '雷雨夜色', className: 'weather-thunder' },
+      sunset:  { iconKey: 'leaf',  label: '暮色楓紅', className: 'weather-sunset' }
+    };
+
+    const PET_SVGS = {
+      mushroom: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4" y="2" width="8" height="2" fill="#d4a359"/><rect x="2" y="4" width="12" height="3" fill="#c94a38"/><rect x="1" y="7" width="14" height="2" fill="#a83828"/><rect x="4" y="4" width="2" height="2" fill="#e8dfd1"/><rect x="10" y="5" width="2" height="2" fill="#e8dfd1"/><rect x="3" y="9" width="10" height="5" fill="#f0ece1"/><rect x="4" y="14" width="8" height="1" fill="#c9bfa9"/><rect x="5" y="10" width="2" height="2" fill="#1a120b"/><rect x="9" y="10" width="2" height="2" fill="#1a120b"/><rect x="7" y="12" width="2" height="1" fill="#c94a38"/></svg>`,
+      slime: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="5" y="2" width="6" height="2" fill="#499b9e"/><rect x="3" y="4" width="10" height="3" fill="#2b6b6e"/><rect x="2" y="7" width="12" height="6" fill="#205254"/><rect x="3" y="13" width="10" height="2" fill="#173e40"/><rect x="4" y="5" width="2" height="2" fill="#d8f0f0"/><rect x="5" y="9" width="2" height="2" fill="#0b1f20"/><rect x="10" y="9" width="2" height="2" fill="#0b1f20"/><rect x="7" y="11" width="3" height="1" fill="#e8dfd1"/></svg>`,
+      fox: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="2" width="3" height="4" fill="#c94a38"/><rect x="11" y="2" width="3" height="4" fill="#c94a38"/><rect x="3" y="5" width="10" height="6" fill="#e06d5b"/><rect x="4" y="9" width="8" height="3" fill="#f0ece1"/><rect x="4" y="12" width="8" height="2" fill="#c94a38"/><rect x="5" y="7" width="2" height="2" fill="#1a120b"/><rect x="9" y="7" width="2" height="2" fill="#1a120b"/><rect x="7" y="9" width="2" height="1" fill="#1a120b"/></svg>`,
+      shiba: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="2" y="2" width="3" height="3" fill="#d4a359"/><rect x="11" y="2" width="3" height="3" fill="#d4a359"/><rect x="3" y="4" width="10" height="7" fill="#c99546"/><rect x="4" y="8" width="8" height="4" fill="#e8dfd1"/><rect x="5" y="6" width="2" height="2" fill="#1a120b"/><rect x="9" y="6" width="2" height="2" fill="#1a120b"/><rect x="7" y="9" width="2" height="1" fill="#1a120b"/><rect x="4" y="12" width="8" height="2" fill="#9c6f28"/></svg>`,
+      dragon: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="1" y="4" width="3" height="4" fill="#b197fc"/><rect x="12" y="4" width="3" height="4" fill="#b197fc"/><rect x="5" y="2" width="6" height="3" fill="#7048e8"/><rect x="4" y="5" width="8" height="7" fill="#7950f2"/><rect x="5" y="9" width="6" height="3" fill="#e5dbff"/><rect x="5" y="6" width="2" height="2" fill="#d4a359"/><rect x="9" y="6" width="2" height="2" fill="#d4a359"/><rect x="4" y="12" width="8" height="2" fill="#5f3dc4"/></svg>`,
+      viper: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4" y="2" width="8" height="4" fill="#6b5e4c"/><rect x="5" y="1" width="6" height="1" fill="#8f7e65"/><rect x="5" y="3" width="2" height="2" fill="#d4a359"/><rect x="9" y="3" width="2" height="2" fill="#d4a359"/><rect x="7" y="6" width="2" height="2" fill="#c94a38"/><rect x="3" y="6" width="10" height="3" fill="#4f4335"/><rect x="5" y="7" width="2" height="1" fill="#e8dfd1"/><rect x="9" y="7" width="2" height="1" fill="#e8dfd1"/><rect x="2" y="9" width="12" height="3" fill="#6b5e4c"/><rect x="4" y="10" width="2" height="1" fill="#c94a38"/><rect x="10" y="10" width="2" height="1" fill="#c94a38"/><rect x="3" y="12" width="10" height="2" fill="#3a3126"/></svg>`,
+      gecko: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="5" y="2" width="6" height="4" fill="#ffd43b"/><rect x="4" y="3" width="2" height="2" fill="#1a120b"/><rect x="10" y="3" width="2" height="2" fill="#1a120b"/><rect x="5" y="6" width="6" height="5" fill="#fcc419"/><rect x="6" y="7" width="1" height="1" fill="#5c4308"/><rect x="9" y="8" width="1" height="1" fill="#5c4308"/><rect x="7" y="10" width="1" height="1" fill="#5c4308"/><rect x="2" y="7" width="3" height="2" fill="#ffd43b"/><rect x="11" y="7" width="3" height="2" fill="#ffd43b"/><rect x="3" y="11" width="2" height="2" fill="#f59f00"/><rect x="11" y="11" width="2" height="2" fill="#f59f00"/><rect x="5" y="11" width="6" height="3" fill="#e8dfd1"/></svg>`,
+      chameleon: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="5" y="1" width="5" height="3" fill="#2b6b6e"/><rect x="4" y="4" width="7" height="4" fill="#40c057"/><rect x="6" y="5" width="2" height="2" fill="#e8dfd1"/><rect x="7" y="5" width="1" height="1" fill="#0b1f20"/><rect x="2" y="7" width="10" height="4" fill="#2b8a3e"/><rect x="11" y="5" width="3" height="4" fill="#40c057"/><rect x="12" y="6" width="2" height="2" fill="#d4a359"/><rect x="4" y="8" width="2" height="2" fill="#d4a359"/><rect x="7" y="8" width="2" height="2" fill="#3a8589"/><rect x="3" y="11" width="2" height="2" fill="#1e612b"/><rect x="8" y="11" width="2" height="2" fill="#1e612b"/></svg>`,
+      tortoise: `<svg width="68" height="68" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect x="4" y="4" width="8" height="2" fill="#6b5e4c"/><rect x="2" y="6" width="12" height="5" fill="#4f4335"/><rect x="4" y="7" width="2" height="2" fill="#d4a359"/><rect x="7" y="7" width="2" height="2" fill="#2b6b6e"/><rect x="10" y="7" width="2" height="2" fill="#d4a359"/><rect x="12" y="8" width="3" height="3" fill="#829e65"/><rect x="14" y="9" width="1" height="1" fill="#1a120b"/><rect x="3" y="11" width="3" height="3" fill="#6b8054"/><rect x="10" y="11" width="3" height="3" fill="#6b8054"/><rect x="1" y="9" width="2" height="2" fill="#6b8054"/></svg>`
+    };
+
+    const PET_CATALOG = [
+      { id: 'p_mushroom',  name: '橘菇菇',     type: 'mushroom',  category: '新手夥伴', price: 0 },
+      { id: 'p_slime',     name: '綠水靈',     type: 'slime',     category: '經典像素', price: 100 },
+      { id: 'p_fox',       name: '粉紅小狐狸', type: 'fox',       category: '經典像素', price: 160 },
+      { id: 'p_gecko',     name: '守宮蜥蜴',   type: 'gecko',     category: '爬蟲類',   price: 180 },
+      { id: 'p_viper',     name: '百步蛇寶寶', type: 'viper',     category: '爬蟲類',   price: 200 },
+      { id: 'p_shiba',     name: '星空柴犬',   type: 'shiba',     category: '經典像素', price: 220 },
+      { id: 'p_chameleon', name: '高冠變色龍', type: 'chameleon', category: '爬蟲類',   price: 280 },
+      { id: 'p_tortoise',  name: '陸龜長老',   type: 'tortoise',  category: '爬蟲類',   price: 320 },
+      { id: 'p_dragon',    name: '羽翼小龍',   type: 'dragon',    category: '傳說神獸', price: 350 }
+    ];
+
+    const DEFAULT_BIBLE_VERSES = [
+      { ref: '箴言 3:5-6', text: '你要專心仰賴耶和華，不可倚靠自己的聰明，在你一切所行的事上都要認定他，他必指引你的路。' },
+      { ref: '腓立比書 4:13', text: '我靠著那加給我力量的，凡事都能做。' },
+      { ref: '詩篇 23:1', text: '耶和華是我的牧者，我必不致缺乏。' },
+      { ref: '以賽亞書 40:31', text: '但那等候耶和華的必從新得力，他們必如鷹展翅上騰；他們奔跑卻不困倦，行走卻不疲乏。' },
+      { ref: '約書亞記 1:9', text: '我豈沒有吩咐你嗎？你當剛強壯膽！不要懼怕，也不要驚惶，因為你無論往哪裡去，耶和華你的神必與你同在。' },
+      { ref: '羅馬書 8:28', text: '我們曉得萬事都互相效力，叫愛神的人得益處，就是按他旨意被召的人。' },
+      { ref: '詩篇 119:105', text: '你的話是我腳前的燈，是我路上的光。' },
+      { ref: '馬太福音 11:28', text: '凡勞苦擔重擔的人可以到我這裡來，我就使你們得安息。' }
+    ];
+
+    // SHA-256 密碼雜湊工具
+    function sha256Fallback(str) {
+      function rightRotate(value, amount) { return (value >>> amount) | (value << (32 - amount)); }
+      const bytes = Array.from(new TextEncoder().encode(str));
+      const bitLen = bytes.length * 8;
+      bytes.push(0x80);
+      while ((bytes.length % 64) !== 56) bytes.push(0);
+      for (let i = 0; i < 8; i++) bytes.push(i < 4 ? 0 : (bitLen >>> ((7 - i) * 8)) & 0xff);
+      const h = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+      const k = [0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+      for (let off = 0; off < bytes.length; off += 64) {
+        const w = new Array(64);
+        for (let i = 0; i < 16; i++) w[i] = (bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3];
+        for (let i = 16; i < 64; i++) {
+          const s0 = rightRotate(w[i - 15], 7) ^ rightRotate(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+          const s1 = rightRotate(w[i - 2], 17) ^ rightRotate(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+          w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+        }
+        let [a,b,c,d,e,f,g,hh] = h;
+        for (let i = 0; i < 64; i++) {
+          const S1 = rightRotate(e, 6) ^ rightRotate(e, 11) ^ rightRotate(e, 25);
+          const ch = (e & f) ^ ((~e) & g);
+          const temp1 = (hh + S1 + ch + k[i] + w[i]) | 0;
+          const S0 = rightRotate(a, 2) ^ rightRotate(a, 13) ^ rightRotate(a, 22);
+          const maj = (a & b) ^ (a & c) ^ (b & c);
+          const temp2 = (S0 + maj) | 0;
+          hh = g; g = f; f = e; e = (d + temp1) | 0;
+          d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+        }
+        h[0] = (h[0] + a) | 0; h[1] = (h[1] + b) | 0; h[2] = (h[2] + c) | 0; h[3] = (h[3] + d) | 0;
+        h[4] = (h[4] + e) | 0; h[5] = (h[5] + f) | 0; h[6] = (h[6] + g) | 0; h[7] = (h[7] + hh) | 0;
+      }
+      return h.map(v => (v >>> 0).toString(16).padStart(8, '0')).join('');
+    }
+
+    async function sha256Hex(str) {
+      try {
+        if (window.crypto && crypto.subtle && typeof crypto.subtle.digest === 'function') {
+          const buf = new TextEncoder().encode(str);
+          const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+          return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch (e) {}
+      return sha256Fallback(str);
+    }
+
+    function getUserPwHashes() { try { return JSON.parse(localStorage.getItem(USER_PW_HASHES_KEY) || '{}'); } catch (e) { return {}; } }
+    function saveUserPwHashes(map) { try { localStorage.setItem(USER_PW_HASHES_KEY, JSON.stringify(map)); } catch (e) {} }
+    function hasUserPassword(userId) { const map = getUserPwHashes(); return Boolean(map && typeof map[userId] === 'string' && map[userId].length > 0); }
+    async function setUserPassword(userId, rawPw) { const map = getUserPwHashes(); map[userId] = await sha256Hex(rawPw); saveUserPwHashes(map); }
+    async function verifyUserPassword(userId, rawPw) { const map = getUserPwHashes(); if (!map[userId]) return false; return (await sha256Hex(rawPw)) === map[userId]; }
+    function clearUserPassword(userId) { const map = getUserPwHashes(); delete map[userId]; saveUserPwHashes(map); }
+
+    function getTodayStr() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function getYesterdayStr() {
+      const d = new Date();
+      d.setDate(d.getDate() - 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+    function getBibleVerses() {
+      return (Array.isArray(state.bibleVerses) && state.bibleVerses.length > 0) ? state.bibleVerses : DEFAULT_BIBLE_VERSES;
+    }
+
+    function getMemberTeamIds(member) {
+      if (!member) return [];
+      if (Array.isArray(member.teamIds) && member.teamIds.length > 0) return member.teamIds.filter(id => id && id !== UNASSIGNED_TEAM_ID);
+      if (member.teamId && member.teamId !== UNASSIGNED_TEAM_ID) return [member.teamId];
+      return [];
+    }
+    function isMemberInTeam(member, teamId) {
+      const ids = getMemberTeamIds(member);
+      return teamId === UNASSIGNED_TEAM_ID ? ids.length === 0 : ids.includes(teamId);
+    }
+    function getMemberTeamsLabel(member) {
+      const ids = getMemberTeamIds(member);
+      return ids.length === 0 ? '未分隊' : ids.map(id => getTeamName(id)).join('、');
+    }
+
+    function getDefaultState() {
+      const today = getTodayStr();
+      return {
+        rev: 1,
+        updatedAt: new Date().toISOString(),
+        viewMode: 'desktop', weatherMode: 'auto', detectedWeather: 'clear', detectedTemp: null, detectedLocationLabel: '當地',
+        gold: 120, currentUser: 'm1', selectedTeamFilter: 'all', calTeamFilter: 'all', boardTeamFilter: 'all', sfxEnabled: true,
+        bibleClaimedDate: '',
+        currentVerseIndex: Math.floor(Date.now() / 86400000) % DEFAULT_BIBLE_VERSES.length,
+        bibleVerses: DEFAULT_BIBLE_VERSES.map(v => ({ ...v })),
+        memberCheckIns: {},
+        messages: [
+          {
+            id: 'msg_welcome',
+            teamId: PUBLIC_TEAM_ID,
+            authorId: 'm1',
+            text: '歡迎來到原之谷留言板！大家可以在這裡依群組分享近況與代禱事項。',
+            createdAt: new Date().toISOString()
+          }
+        ],
+        announcement: '歡迎來到原之谷行事曆！支援離線快取優先與雲端 API 同步。',
+        announcementVersion: 1, clientVersion: 1, syncConfig: { timetreeUrl: '', lineWebhook: '' },
+        activePetId: 'p_mushroom',
+        ownedPets: [{ id: 'p_mushroom', name: '橘菇菇', type: 'mushroom', level: 1, exp: 20, mood: '開心' }],
+        teams: [
+          { id: 'team_family', name: '家族小隊', color: '#c94a38' },
+          { id: 'team_friends', name: '教會小組', color: '#2b6b6e' }
+        ],
+        members: [
+          { id: 'm1', name: '小明', title: '山林守護者', color: '#c94a38', teamIds: ['team_family', 'team_friends'], level: 2, exp: 40 },
+          { id: 'm2', name: '小華', title: '營火小組長', color: '#2b6b6e', teamIds: ['team_friends'], level: 1, exp: 65 },
+          { id: 'm3', name: '小美', title: '部落飼養員', color: '#b88232', teamIds: ['team_family'], level: 1, exp: 30 }
+        ],
+        events: [
+          { id: 'e1', title: '【公開】原之谷感恩禱告會', date: today, time: '20:00', location: '部落廣場', teamId: PUBLIC_TEAM_ID, creatorId: 'm1', participants: ['m1', 'm2', 'm3'], rsvpRewarded: ['m1', 'm2', 'm3'] },
+          { id: 'e2', title: '家族聚餐吃火鍋（僅家族可見）', date: today, time: '18:30', location: '高雄', teamId: 'team_family', creatorId: 'm1', participants: ['m1', 'm3'], rsvpRewarded: ['m1', 'm3'] },
+          { id: 'e3', title: '教會小組查經（僅小組可見）', date: today, time: '19:30', location: '小華家', teamId: 'team_friends', creatorId: 'm2', participants: ['m2'], rsvpRewarded: ['m2'] }
+        ],
+        quests: [
+          { id: 'q1', title: '幫忙買鮮奶回家', creatorId: 'm1', assigneeId: 'm2', expReward: 100, goldReward: 80, done: false },
+          { id: 'q2', title: '一起散步 30 分鐘', creatorId: 'm3', assigneeId: 'm1', expReward: 100, goldReward: 80, done: false }
+        ]
+      };
+    }
+
+    let cloudCfg = loadCloudCfg();
+    let cloudPushTimer = null;
+    let isApplyingRemote = false;
+
+    function loadCloudCfg() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
+        return { apiUrl: String(raw.apiUrl || '').trim(), roomId: String(raw.roomId || 'default-tribe').trim() || 'default-tribe' };
+      } catch (e) {
+        return { apiUrl: '', roomId: 'default-tribe' };
+      }
+    }
+
+    function saveCloudCfg(cfg) {
+      cloudCfg = { apiUrl: String(cfg.apiUrl || '').trim(), roomId: String(cfg.roomId || 'default-tribe').trim() || 'default-tribe' };
+      try { localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg)); } catch (e) {}
+      renderCloudStatus('idle');
+    }
+
+    function renderCloudStatus(mode, detail) {
+      const pill = document.getElementById('cloud-sync-pill');
+      const revInfo = document.getElementById('sync-rev-info');
+      const revText = `rev ${state.rev || 1}${state.updatedAt ? ` · 更新於 ${state.updatedAt.slice(11, 19)}` : ''}`;
+      if (revInfo) {
+        revInfo.textContent = detail ? `${revText} · ${detail}` : `${revText} · ${cloudCfg.apiUrl ? '已設定雲端 API' : '僅使用本機離線快取'}`;
+      }
+      if (!pill) return;
+      pill.classList.remove('synced', 'syncing', 'offline');
+      if (!cloudCfg.apiUrl) {
+        pill.textContent = '本機離線快取';
+      } else if (mode === 'syncing') {
+        pill.classList.add('syncing');
+        pill.textContent = '雲端同步中...';
+      } else if (mode === 'synced') {
+        pill.classList.add('synced');
+        pill.textContent = '已與雲端同步';
+      } else if (mode === 'offline') {
+        pill.classList.add('offline');
+        pill.textContent = '離線（已快取）';
+      } else {
+        pill.textContent = '雲端待同步';
+      }
+    }
+
+    function getCloudEndpoint() {
+      if (!cloudCfg.apiUrl || !cloudCfg.apiUrl.startsWith('http')) return null;
+      return `${cloudCfg.apiUrl.replace(/\/+$/, '')}/${encodeURIComponent(cloudCfg.roomId)}`;
+    }
+
+    let state = loadState();
+    let calViewDate = new Date();
+    let pendingConfirmCallback = null;
+    let pendingSwitchUserId = null;
+    const expandedStatsEventIds = new Set();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return getDefaultState();
+        const parsed = Object.assign(getDefaultState(), JSON.parse(raw));
+        if (Array.isArray(parsed.members)) {
+          parsed.members = parsed.members.map(m => Array.isArray(m.teamIds) ? m : ({ ...m, teamIds: (m.teamId && m.teamId !== UNASSIGNED_TEAM_ID) ? [m.teamId] : [] }));
+        }
+        if (Array.isArray(parsed.events)) {
+          parsed.events = parsed.events.map(ev => ({
+            ...ev,
+            creatorId: ev.creatorId || 'admin',
+            participants: Array.isArray(ev.participants) ? ev.participants : [],
+            rsvpRewarded: Array.isArray(ev.rsvpRewarded) ? ev.rsvpRewarded : (Array.isArray(ev.participants) ? [...ev.participants] : [])
+          }));
+        }
+        if (!Array.isArray(parsed.bibleVerses) || parsed.bibleVerses.length === 0) {
+          parsed.bibleVerses = DEFAULT_BIBLE_VERSES.map(v => ({ ...v }));
+        }
+        if (!Array.isArray(parsed.messages)) parsed.messages = [];
+        if (!parsed.memberCheckIns || typeof parsed.memberCheckIns !== 'object') parsed.memberCheckIns = {};
+        if (!parsed.boardTeamFilter) parsed.boardTeamFilter = 'all';
+        return parsed;
+      } catch (err) { return getDefaultState(); }
+    }
+
+    function saveState() {
+      if (!isApplyingRemote) {
+        state.rev = (state.rev || 1) + 1;
+        state.updatedAt = new Date().toISOString();
+      }
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) {}
+      if (isApplyingRemote) return;
+      if (getCloudEndpoint()) {
+        renderCloudStatus('syncing');
+        clearTimeout(cloudPushTimer);
+        cloudPushTimer = setTimeout(() => pushCloudState(false), 600);
+      } else {
+        renderCloudStatus('idle');
+      }
+    }
+
+    async function pushCloudState(manual = false) {
+      const endpoint = getCloudEndpoint();
+      if (!endpoint) {
+        if (manual) showToast('請先填入雲端 API Endpoint');
+        return;
+      }
+      renderCloudStatus('syncing');
+      try {
+        const res = await fetch(endpoint, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ rev: state.rev || 1, updatedAt: state.updatedAt, state })
+        });
+        if (res.status === 409) {
+          const conflict = await res.json().catch(() => ({}));
+          if (conflict && conflict.state) {
+            applyRemoteState(conflict.state);
+            showToast('雲端已有較新版本，已自動套用雲端最新資料');
+          }
+          renderCloudStatus('synced', '已合併較新版本');
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        renderCloudStatus('synced', '推送成功');
+        if (manual) showToast(`已推送至雲端 (rev ${state.rev})`);
+      } catch (err) {
+        renderCloudStatus('offline', '連線失敗，已保留於本機快取');
+        if (manual) showToast('雲端推送失敗，資料仍安全保存在本機');
+      }
+    }
+
+    async function pullCloudState(manual = false) {
+      const endpoint = getCloudEndpoint();
+      if (!endpoint) {
+        if (manual) showToast('請先填入雲端 API Endpoint');
+        return;
+      }
+      renderCloudStatus('syncing');
+      try {
+        const res = await fetch(endpoint, { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const remote = await res.json();
+        const remoteState = remote?.state || remote;
+        if (remoteState && typeof remoteState === 'object' && Array.isArray(remoteState.members)) {
+          const remoteRev = remoteState.rev || 0;
+          const localRev = state.rev || 0;
+          if (remoteRev > localRev || manual) {
+            applyRemoteState(remoteState);
+            renderCloudStatus('synced', `已拉取 rev ${remoteState.rev || 1}`);
+            if (manual || remoteRev > localRev) showToast('已從雲端同步最新行事曆資料');
+            return;
+          }
+        }
+        renderCloudStatus('synced', '已是最新版本');
+        if (manual) showToast('雲端與本機已是最新版本');
+      } catch (err) {
+        renderCloudStatus('offline', '離線模式，使用本機快取');
+        if (manual) showToast('無法連線雲端 API，已維持本機快取');
+      }
+    }
+
+    function applyRemoteState(remoteState) {
+      isApplyingRemote = true;
+      state = Object.assign(getDefaultState(), remoteState);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) {}
+      renderAll();
+      generateShareText('events');
+      isApplyingRemote = false;
+    }
+
+    function isAdmin() { return state.currentUser === ADMIN_VALUE; }
+    function getActiveMember() { return isAdmin() ? null : (state.members.find(m => m.id === state.currentUser) || state.members[0] || null); }
+    function getUserDisplayName(userId) { return userId === ADMIN_VALUE ? '管理者' : (state.members.find(m => m.id === userId)?.name || '成員'); }
+    function getUserColor(userId) { return userId === ADMIN_VALUE ? '#d4a359' : (state.members.find(m => m.id === userId)?.color || '#2b6b6e'); }
+
+    function getVisibleEvents() {
+      if (isAdmin()) {
+        if (state.selectedTeamFilter === 'all') return state.events;
+        return state.events.filter(ev => ev.teamId === state.selectedTeamFilter || ev.teamId === PUBLIC_TEAM_ID);
+      }
+      const member = getActiveMember();
+      if (!member) return [];
+      const myTeams = getMemberTeamIds(member);
+      const allowed = state.events.filter(ev => ev.teamId === PUBLIC_TEAM_ID || myTeams.includes(ev.teamId));
+      if (state.calTeamFilter && state.calTeamFilter !== 'all') {
+        if (state.calTeamFilter === PUBLIC_TEAM_ID) return allowed.filter(ev => ev.teamId === PUBLIC_TEAM_ID);
+        if (myTeams.includes(state.calTeamFilter)) return allowed.filter(ev => ev.teamId === state.calTeamFilter || ev.teamId === PUBLIC_TEAM_ID);
+      }
+      return allowed;
+    }
+
+    function getActiveWeatherKey() { return state.weatherMode === 'auto' ? (state.detectedWeather || 'clear') : state.weatherMode; }
+
+    function applyWeatherTheme() {
+      const key = getActiveWeatherKey();
+      const meta = WEATHER_META[key] || WEATHER_META.clear;
+      document.body.classList.remove('weather-clear', 'weather-cloudy', 'weather-rain', 'weather-thunder', 'weather-sunset');
+      document.body.classList.add(meta.className);
+      const btn = document.getElementById('btn-weather-toggle');
+      if (btn) {
+        const tempStr = (state.weatherMode === 'auto' && state.detectedTemp !== null) ? ` ${Math.round(state.detectedTemp)}°C` : '';
+        btn.innerHTML = `${PX_ICONS[meta.iconKey] || ''}<span>${tempStr} ${meta.label}</span>`;
+      }
+      document.querySelectorAll('.weather-option').forEach(opt => opt.classList.toggle('active', opt.dataset.weather === state.weatherMode));
+      renderBgDecorations(key);
+    }
+
+    function renderBgDecorations(weatherKey) {
+      const container = document.getElementById('bg-decorations');
+      if (!container) return;
+      container.innerHTML = '';
+      const starCount = weatherKey === 'clear' ? 40 : (weatherKey === 'cloudy' ? 18 : 10);
+      for (let i = 0; i < starCount; i++) {
+        const star = document.createElement('div');
+        star.className = 'bg-star';
+        star.style.left = `${(i * 29 + 7) % 98}%`;
+        star.style.top = `${(i * 19 + 5) % 64}%`;
+        star.style.animationDuration = `${2 + (i % 4) * 1.1}s`;
+        star.style.animationDelay = `${-(i % 5) * 0.7}s`;
+        container.appendChild(star);
+      }
+      const cloudCount = (weatherKey === 'cloudy' || weatherKey === 'rain' || weatherKey === 'thunder') ? 5 : 3;
+      for (let i = 0; i < cloudCount; i++) {
+        const cloud = document.createElement('div');
+        cloud.className = 'cloud';
+        cloud.style.top = `${8 + i * 11}%`;
+        cloud.style.animationDuration = `${38 + i * 14}s`;
+        cloud.style.animationDelay = `${-i * 12}s`;
+        cloud.innerHTML = `<svg width="120" height="42" viewBox="0 0 24 8" shape-rendering="crispEdges"><rect x="4" y="2" width="12" height="3" fill="#cbd5e1"/><rect x="2" y="4" width="19" height="3" fill="#94a3b8"/></svg>`;
+        container.appendChild(cloud);
+      }
+      if (weatherKey === 'rain' || weatherKey === 'thunder') {
+        const drops = weatherKey === 'thunder' ? 38 : 26;
+        for (let i = 0; i < drops; i++) {
+          const d = document.createElement('div');
+          d.className = 'rain-drop';
+          d.style.left = `${(i * 13 + 3) % 100}%`;
+          d.style.animationDuration = `${0.65 + (i % 5) * 0.14}s`;
+          d.style.animationDelay = `${-(i % 7) * 0.25}s`;
+          container.appendChild(d);
+        }
+      }
+      if (weatherKey === 'thunder') {
+        const flash = document.createElement('div');
+        flash.className = 'thunder-overlay';
+        container.appendChild(flash);
+      }
+      if (weatherKey === 'sunset') {
+        for (let i = 0; i < 12; i++) {
+          const leaf = document.createElement('div');
+          leaf.className = 'maple-leaf';
+          leaf.style.left = `${(i * 19 + 6) % 96}%`;
+          leaf.style.animationDuration = `${7 + (i % 4) * 2.5}s`;
+          leaf.style.animationDelay = `${-(i % 6) * 1.4}s`;
+          leaf.innerHTML = PX_ICONS.leaf;
+          container.appendChild(leaf);
+        }
+      }
+    }
+
+    // 優先使用瀏覽器 Geolocation API 取得當地天氣，失敗時 fallback 至 IP 定位與預設座標
+    async function fetchLocalWeather() {
+      const applyWeatherFromCoords = async (lat, lon, sourceLabel) => {
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current_weather=true`);
+        if (!res.ok) return;
+        const data = await res.json();
+        const cw = data?.current_weather;
+        if (!cw) return;
+        const code = cw.weathercode;
+        let mapped = 'clear';
+        if (code >= 95) mapped = 'thunder';
+        else if ((code >= 51 && code <= 67) || (code >= 80 && code <= 82)) mapped = 'rain';
+        else if (code >= 2 && code <= 48) mapped = 'cloudy';
+        else {
+          const hour = new Date().getHours();
+          mapped = (hour >= 16 && hour <= 18) ? 'sunset' : 'clear';
+        }
+        state.detectedWeather = mapped;
+        state.detectedTemp = cw.temperature;
+        state.detectedLocationLabel = sourceLabel || '當地';
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+        applyWeatherTheme();
+      };
+
+      const fallbackByIpOrDefault = async () => {
+        try {
+          const ipRes = await fetch('https://ipapi.co/json/');
+          if (ipRes.ok) {
+            const ipData = await ipRes.json();
+            if (typeof ipData?.latitude === 'number' && typeof ipData?.longitude === 'number') {
+              const city = ipData.city || ipData.region || '當地';
+              await applyWeatherFromCoords(ipData.latitude, ipData.longitude, city);
+              return;
+            }
+          }
+        } catch (err) {}
+        try {
+          await applyWeatherFromCoords(22.6273, 120.3014, '當地');
+        } catch (err) {}
+      };
+
+      if (navigator.geolocation && typeof navigator.geolocation.getCurrentPosition === 'function') {
+        navigator.geolocation.getCurrentPosition(
+          async (pos) => {
+            try {
+              const { latitude, longitude } = pos.coords;
+              await applyWeatherFromCoords(latitude, longitude, '當地');
+            } catch (err) {
+              await fallbackByIpOrDefault();
+            }
+          },
+          async () => {
+            await fallbackByIpOrDefault();
+          },
+          { enableHighAccuracy: false, timeout: 7000, maximumAge: 600000 }
+        );
+      } else {
+        await fallbackByIpOrDefault();
+      }
+    }
+
+    function applyViewMode() {
+      const isMobile = state.viewMode === 'mobile';
+      document.body.classList.toggle('mobile-mode', isMobile);
+      const btn = document.getElementById('btn-toggle-view-mode');
+      if (btn) btn.innerHTML = isMobile ? `${PX_ICONS.desktop}<span>電腦版</span>` : `${PX_ICONS.phone}<span>手機版</span>`;
+    }
+
+    function renderSfxBtn() {
+      const btn = document.getElementById('btn-toggle-sfx');
+      if (btn) btn.innerHTML = state.sfxEnabled ? `${PX_ICONS.sound}<span>音效開</span>` : `${PX_ICONS.mute}<span>音效關</span>`;
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.rpg-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+      document.querySelectorAll('.mobile-nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden-tab'));
+      document.getElementById('tab-' + tabId)?.classList.remove('hidden-tab');
+      playSfx('pop');
+    }
+
+    function playSfx(type = 'pop') {
+      if (!state.sfxEnabled) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.type = type === 'levelup' ? 'square' : 'triangle';
+        const now = ctx.currentTime;
+        if (type === 'levelup') {
+          osc.frequency.setValueAtTime(523, now); osc.frequency.setValueAtTime(659, now + 0.08);
+          osc.frequency.setValueAtTime(784, now + 0.16); osc.frequency.setValueAtTime(1046, now + 0.24);
+          gain.gain.setValueAtTime(0.08, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+          osc.start(now); osc.stop(now + 0.45);
+        } else if (type === 'coin') {
+          osc.frequency.setValueAtTime(988, now); osc.frequency.setValueAtTime(1319, now + 0.06);
+          gain.gain.setValueAtTime(0.06, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.start(now); osc.stop(now + 0.2);
+        } else {
+          osc.frequency.setValueAtTime(660, now); osc.frequency.exponentialRampToValueAtTime(880, now + 0.09);
+          gain.gain.setValueAtTime(0.06, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+          osc.start(now); osc.stop(now + 0.12);
+        }
+      } catch (err) {}
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const box = document.getElementById('toast-box');
+      if (!box) return;
+      box.textContent = msg; box.classList.remove('hidden');
+      clearTimeout(toastTimer); toastTimer = setTimeout(() => box.classList.add('hidden'), 3200);
+    }
+
+    function spawnFloatingText(text, x, y) {
+      const el = document.createElement('div');
+      el.className = 'floating-exp'; el.textContent = text;
+      el.style.left = `${x || window.innerWidth / 2}px`; el.style.top = `${y || window.innerHeight / 2}px`;
+      document.body.appendChild(el); setTimeout(() => el.remove(), 1350);
+    }
+
+    function grantReward(memberId, expAmount, goldAmount, evt) {
+      if (goldAmount > 0) state.gold = (state.gold || 0) + goldAmount;
+      const targetId = memberId === ADMIN_VALUE ? state.members[0]?.id : memberId;
+      const member = state.members.find(m => m.id === targetId);
+      let leveled = false;
+      if (member && expAmount > 0) {
+        member.exp += expAmount;
+        while (member.exp >= 100) { member.exp -= 100; member.level += 1; leveled = true; }
+      }
+      const activePet = state.ownedPets.find(p => p.id === state.activePetId) || state.ownedPets[0];
+      if (activePet && expAmount > 0) {
+        activePet.exp += Math.max(5, Math.floor(expAmount / 2));
+        while (activePet.exp >= 100) { activePet.exp -= 100; activePet.level += 1; }
+      }
+      playSfx(leveled ? 'levelup' : (goldAmount > 0 ? 'coin' : 'pop'));
+      const label = leveled ? `Lv.${member.level} UP! +${goldAmount}G` : (goldAmount > 0 ? `+${goldAmount}G / +${expAmount} EXP` : `+${expAmount} EXP`);
+      spawnFloatingText(label, evt?.clientX, evt?.clientY);
+      saveState();
+    }
+
+    function renderGold() {
+      const g = state.gold || 0;
+      const h = document.getElementById('header-gold-amount');
+      const p = document.getElementById('pet-tab-gold');
+      if (h) h.textContent = g;
+      if (p) p.textContent = g;
+    }
+
+    function copyTextSafe(text, successMsg) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+        } else { fallbackCopy(text, successMsg); }
+      } catch (e) { fallbackCopy(text, successMsg); }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); showToast(successMsg); } catch (e) { showToast('複製失敗，請手動選取複製'); }
+      ta.remove();
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[s]));
+    }
+
+    function getTeamName(teamId) {
+      if (teamId === PUBLIC_TEAM_ID) return '公開/全體';
+      if (!teamId || teamId === UNASSIGNED_TEAM_ID) return '未分隊';
+      return state.teams.find(x => x.id === teamId)?.name || '未分隊';
+    }
+
+    function getCheckInReward(streakDay) {
+      const clamped = Math.min(Math.max(streakDay, 1), 7);
+      return { gold: 20 + (clamped - 1) * 10, exp: 15 + (clamped - 1) * 6 };
+    }
+
+    function renderDailyCheckIn() {
+      const btn = document.getElementById('btn-daily-checkin');
+      const streakEl = document.getElementById('checkin-streak-text');
+      const previewEl = document.getElementById('checkin-reward-preview');
+      const uid = state.currentUser;
+      const today = getTodayStr();
+      const rec = (state.memberCheckIns && state.memberCheckIns[uid]) || { lastDate: '', streak: 0 };
+      const checkedInToday = rec.lastDate === today;
+      const currentStreak = rec.streak || 0;
+      const nextStreak = rec.lastDate === getYesterdayStr() ? currentStreak + 1 : 1;
+      const nextReward = getCheckInReward(nextStreak);
+
+      if (streakEl) {
+        streakEl.textContent = checkedInToday
+          ? `連續簽到 ${currentStreak} 天（今日已完成）`
+          : `連續簽到 ${rec.lastDate === getYesterdayStr() ? currentStreak : 0} 天`;
+      }
+      if (previewEl) {
+        previewEl.textContent = checkedInToday
+          ? '明天繼續簽到可享連簽加成！'
+          : `今日可領：+${nextReward.gold}G / +${nextReward.exp} EXP`;
+      }
+      if (btn) {
+        if (checkedInToday) {
+          btn.disabled = true;
+          btn.className = 'rpg-btn rpg-btn-wood';
+          btn.innerHTML = `${PX_ICONS.check}<span>今日已簽到</span>`;
+        } else {
+          btn.disabled = false;
+          btn.className = 'rpg-btn rpg-btn-green';
+          btn.innerHTML = `${PX_ICONS.star}<span>每日簽到 (+${nextReward.gold}G)</span>`;
+        }
+      }
+    }
+
+    function renderDailyVerse() {
+      const verses = getBibleVerses();
+      if (state.currentVerseIndex >= verses.length || state.currentVerseIndex < 0) state.currentVerseIndex = 0;
+      const verse = verses[state.currentVerseIndex % verses.length] || verses[0];
+      const refEl = document.getElementById('verse-ref');
+      const textEl = document.getElementById('verse-text');
+      const dateEl = document.getElementById('verse-date-label');
+      const addVerseBtn = document.getElementById('btn-open-add-verse');
+      const amenBtn = document.getElementById('btn-verse-amen');
+      const lineBtn = document.getElementById('btn-verse-line');
+
+      if (refEl) refEl.textContent = verse.ref;
+      if (textEl) textEl.textContent = `「${verse.text}」`;
+      if (dateEl) dateEl.textContent = getTodayStr();
+      if (addVerseBtn) addVerseBtn.classList.toggle('hidden', !isAdmin());
+
+      const claimed = state.bibleClaimedDate === getTodayStr();
+      if (amenBtn) {
+        amenBtn.innerHTML = claimed ? `${PX_ICONS.check}<span>今日已領取靈糧</span>` : `${PX_ICONS.star}<span>阿們 (+30G / +15 EXP)</span>`;
+        amenBtn.disabled = claimed;
+      }
+      if (lineBtn) {
+        const shareStr = `原之谷行事曆 每日聖經金句\n「${verse.text}」\n— ${verse.ref}`;
+        lineBtn.href = `https://line.me/R/msg/text/?${encodeURIComponent(shareStr)}`;
+      }
+    }
+
+    function renderAdminVersesMgmt() {
+      const wrap = document.getElementById('guild-verse-mgmt-wrapper');
+      if (!wrap) return;
+      const admin = isAdmin();
+      wrap.classList.toggle('hidden', !admin);
+      if (!admin) return;
+      const verses = getBibleVerses();
+      const countEl = document.getElementById('admin-verse-count');
+      if (countEl) countEl.textContent = verses.length;
+      const listEl = document.getElementById('admin-verses-list');
+      if (!listEl) return;
+      listEl.innerHTML = verses.map((v, idx) => `
+        <div class="p-2 rounded-lg bg-[#0c111d] border border-[#3f4e6e] flex items-start justify-between gap-2">
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-black text-[#d4a359]">#${idx + 1} ${escapeHtml(v.ref)}</div>
+            <div class="text-xs text-[#e8dfd1] leading-relaxed">${escapeHtml(v.text)}</div>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" class="rpg-btn rpg-btn-teal btn-select-verse" data-idx="${idx}" style="padding:0.18rem 0.45rem;font-size:0.7rem;">顯示</button>
+            <button type="button" class="rpg-btn rpg-btn-red btn-del-verse" data-idx="${idx}" style="padding:0.18rem 0.45rem;font-size:0.7rem;" ${verses.length <= 1 ? 'disabled' : ''}>${PX_ICONS.close}</button>
+          </div>
+        </div>`).join('');
+    }
+
+    function buildTeamMgmtHtml() {
+      const allActive = state.selectedTeamFilter === 'all' ? 'active' : '';
+      const unassignedCount = state.members.filter(m => isMemberInTeam(m, UNASSIGNED_TEAM_ID)).length;
+      const unassignedActive = state.selectedTeamFilter === UNASSIGNED_TEAM_ID ? 'active' : '';
+      let html = `<button type="button" class="team-chip ${allActive} btn-filter-team" data-team="all">全部 (${state.members.length})</button>`;
+      state.teams.forEach(t => {
+        const count = state.members.filter(m => isMemberInTeam(m, t.id)).length;
+        const active = state.selectedTeamFilter === t.id ? 'active' : '';
+        html += `
+          <div class="inline-flex items-center gap-1">
+            <button type="button" class="team-chip ${active} btn-filter-team" data-team="${t.id}" style="border-color:${t.color};">
+              <span style="display:inline-block;width:10px;height:10px;border-radius:999px;background:${t.color};"></span>
+              ${escapeHtml(t.name)} (${count})
+            </button>
+            <button type="button" class="rpg-btn rpg-btn-red btn-delete-team" data-team="${t.id}" style="padding:0.2rem 0.45rem;font-size:0.7rem;" title="刪除隊伍（無小組者自動轉移至未分隊）">${PX_ICONS.close}刪除隊伍</button>
+          </div>`;
+      });
+      html += `<button type="button" class="team-chip ${unassignedActive} btn-filter-team" data-team="${UNASSIGNED_TEAM_ID}">未分隊 (${unassignedCount})</button>`;
+      return html;
+    }
+
+    function renderSelfPasswordPanel() {
+      const uid = state.currentUser;
+      const hasPw = hasUserPassword(uid);
+      const labelEl = document.getElementById('self-pw-user-label');
+      const hintEl = document.getElementById('self-pw-hint');
+      const curWrap = document.getElementById('self-pw-current-wrap');
+      const curInput = document.getElementById('input-self-current-pw');
+      const msgEl = document.getElementById('self-pw-msg');
+      if (labelEl) labelEl.textContent = getUserDisplayName(uid);
+      if (hintEl) {
+        hintEl.textContent = hasPw
+          ? '您已設定個人密碼；變更時需先驗證目前密碼，新密碼將以 SHA-256 雜湊儲存。'
+          : '此帳號目前尚未設定個人密碼，建議立即設定一組專屬密碼（至少 4 個字元）保護隱私。';
+      }
+      if (curWrap) curWrap.classList.toggle('hidden', !hasPw);
+      if (curInput) curInput.required = hasPw;
+      if (msgEl) msgEl.classList.add('hidden');
+    }
+
+    function renderMembersAndTeams() {
+      const admin = isAdmin();
+      const activeMember = getActiveMember();
+      const select = document.getElementById('active-user-select');
+      const roleBadge = document.getElementById('role-status-badge');
+
+      document.getElementById('top-admin-action-btns')?.classList.toggle('hidden', !admin);
+      document.getElementById('top-team-mgmt-wrapper')?.classList.toggle('hidden', !admin);
+      document.getElementById('top-privacy-lock-notice')?.classList.toggle('hidden', admin);
+      document.getElementById('guild-admin-action-btns')?.classList.toggle('hidden', !admin);
+      document.getElementById('guild-team-mgmt-wrapper')?.classList.toggle('hidden', !admin);
+      document.getElementById('guild-announcement-wrapper')?.classList.toggle('hidden', !admin);
+      document.getElementById('guild-privacy-lock-notice')?.classList.toggle('hidden', admin);
+
+      if (roleBadge) {
+        roleBadge.innerHTML = admin
+          ? `${PX_ICONS.crown}<span>管理者模式</span>`
+          : `${PX_ICONS.shield}<span>一般成員：${escapeHtml(getMemberTeamsLabel(activeMember))}</span>`;
+        roleBadge.style.background = admin ? '#d4a359' : '#27334a';
+        roleBadge.style.color = admin ? '#161006' : '#e8dfd1';
+      }
+
+      if (select) {
+        const adminPwTag = hasUserPassword(ADMIN_VALUE) ? '已設密碼' : '未設密碼';
+        select.innerHTML =
+          `<option value="${ADMIN_VALUE}" ${admin ? 'selected' : ''}>管理者 [${adminPwTag}]</option>` +
+          state.members.map(m => {
+            const pwTag = hasUserPassword(m.id) ? '已設密碼' : '未設密碼';
+            return `<option value="${m.id}" ${!admin && m.id === state.currentUser ? 'selected' : ''}>${escapeHtml(m.name)}（${escapeHtml(getMemberTeamsLabel(m))}）[${pwTag}]</option>`;
+          }).join('');
+      }
+
+      const qAssignee = document.getElementById('q-assignee');
+      if (qAssignee) {
+        qAssignee.innerHTML = state.members.map(m => `<option value="${m.id}">${escapeHtml(m.name)} (${escapeHtml(getMemberTeamsLabel(m))})</option>`).join('');
+      }
+
+      const mTeamsBox = document.getElementById('m-teams-checkboxes');
+      if (mTeamsBox) {
+        mTeamsBox.innerHTML = state.teams.length === 0
+          ? `<span class="text-xs font-bold text-[#9ba8bf]">尚未建立任何隊伍，新增後將自動歸類至「未分隊」。</span>`
+          : state.teams.map((t, i) => `
+            <label class="multi-team-chip ${i === 0 ? 'checked' : ''}">
+              <input type="checkbox" name="m-team-cb" value="${t.id}" ${i === 0 ? 'checked' : ''} />
+              <span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${t.color};"></span>
+              ${escapeHtml(t.name)}
+            </label>`).join('');
+      }
+
+      if (admin) {
+        const mgmtHtml = buildTeamMgmtHtml();
+        const topBar = document.getElementById('top-team-mgmt-bar');
+        const guildBar = document.getElementById('guild-team-mgmt-bar');
+        if (topBar) topBar.innerHTML = mgmtHtml;
+        if (guildBar) guildBar.innerHTML = mgmtHtml;
+      }
+
+      const myTeamIds = activeMember ? getMemberTeamIds(activeMember) : [];
+      const visibleMembers = state.members.filter(m => {
+        if (admin) return state.selectedTeamFilter === 'all' ? true : isMemberInTeam(m, state.selectedTeamFilter);
+        if (!activeMember) return false;
+        if (m.id === activeMember.id) return true;
+        return myTeamIds.some(tid => getMemberTeamIds(m).includes(tid));
+      });
+
+      const countLabel = document.getElementById('member-count-label');
+      if (countLabel) {
+        countLabel.textContent = admin ? `(${state.members.length} 人 / ${state.teams.length} 隊)` : `(可見隊友 ${visibleMembers.length} 人)`;
+      }
+
+      const partyBar = document.getElementById('party-badges-bar');
+      if (partyBar) {
+        partyBar.innerHTML = visibleMembers.length === 0
+          ? `<span class="text-xs font-bold text-[#9ba8bf]">目前沒有可顯示的成員。</span>`
+          : visibleMembers.map(m => {
+              const mIds = getMemberTeamIds(m);
+              const teamDots = mIds.length === 0
+                ? `<span class="text-[10px] font-bold text-[#9ba8bf] px-1">未分隊</span>`
+                : mIds.map(tid => {
+                    const t = state.teams.find(x => x.id === tid);
+                    return t ? `<span class="inline-block w-2.5 h-2.5 rounded-full border border-[#090d16]" style="background:${t.color};" title="${escapeHtml(t.name)}"></span>` : '';
+                  }).join('');
+              return `
+                <div class="inline-flex items-center gap-1.5 px-1.5 py-1 rounded-full bg-[#121826] border border-[#3f4e6e]">
+                  <span class="name-badge" style="background:${m.color};">${escapeHtml(m.name)} <span style="opacity:0.9;">Lv.${m.level}</span></span>
+                  <span class="inline-flex items-center gap-0.5">${teamDots}</span>
+                  ${admin && state.members.length > 1 ? `<button type="button" class="rpg-btn rpg-btn-red btn-remove-member" data-id="${m.id}" style="padding:0.1rem 0.35rem;font-size:0.68rem;border-radius:999px;">${PX_ICONS.close}</button>` : ''}
+                </div>`;
+            }).join('');
+      }
+
+      const rankList = document.getElementById('guild-ranking-list');
+      if (rankList) {
+        const sorted = [...visibleMembers].sort((a, b) => (b.level * 100 + b.exp) - (a.level * 100 + a.exp));
+        rankList.innerHTML = sorted.length === 0
+          ? `<p class="text-sm font-bold text-[#9ba8bf]">目前沒有成員。</p>`
+          : sorted.map((m, idx) => {
+              const hasPw = hasUserPassword(m.id);
+              const pwBadge = hasPw
+                ? `<span class="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-[#132428] text-[#86c5c8] border border-[#2b6b6e]">${PX_ICONS.lock}已設密碼</span>`
+                : `<span class="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-[#211a24] text-[#d4a359] border border-[#4b5d80]">${PX_ICONS.key}未設密碼</span>`;
+              const mTeamIds = getMemberTeamIds(m);
+
+              const teamSectionHtml = admin
+                ? `<div class="mb-2">
+                     <div class="text-[11px] font-bold text-[#e8dfd1] mb-1">所屬小組（可同時勾選多個）：</div>
+                     <div class="flex flex-wrap gap-1.5">
+                       ${state.teams.map(t => {
+                         const checked = mTeamIds.includes(t.id);
+                         return `<label class="multi-team-chip ${checked ? 'checked' : ''}"><input type="checkbox" class="cb-member-team" data-member="${m.id}" data-team="${t.id}" ${checked ? 'checked' : ''} /><span style="display:inline-block;width:8px;height:8px;border-radius:999px;background:${t.color};"></span>${escapeHtml(t.name)}</label>`;
+                       }).join('')}
+                       ${mTeamIds.length === 0 ? `<span class="text-[11px] font-black text-[#9ba8bf] bg-[#0c111d] px-2 py-0.5 rounded border border-dashed border-[#4b5d80]">目前：未分隊</span>` : ''}
+                     </div>
+                   </div>`
+                : `<div class="mb-2 flex flex-wrap items-center gap-1">
+                     <span class="text-xs font-bold text-[#e8dfd1]">所屬小組：</span>
+                     ${mTeamIds.length === 0
+                       ? `<span class="text-xs font-black text-[#9ba8bf] bg-[#161e2e] px-2 py-0.5 rounded border border-[#3f4e6e]">未分隊</span>`
+                       : mTeamIds.map(tid => {
+                           const t = state.teams.find(x => x.id === tid);
+                           return t ? `<span class="inline-flex items-center gap-1 text-[11px] font-black text-[#e8dfd1] bg-[#161e2e] px-2 py-0.5 rounded border" style="border-color:${t.color};"><span style="width:7px;height:7px;border-radius:999px;background:${t.color};display:inline-block;"></span>${escapeHtml(t.name)}</span>` : '';
+                         }).join('')}
+                   </div>`;
+
+              return `
+                <div class="rpg-subcard p-3 relative">
+                  ${admin && state.members.length > 1 ? `<button type="button" class="rpg-btn rpg-btn-red btn-remove-member" data-id="${m.id}" style="position:absolute;top:8px;right:8px;padding:0.18rem 0.42rem;font-size:0.7rem;">${PX_ICONS.close}</button>` : ''}
+                  <div class="flex flex-wrap items-center gap-1.5 mb-2 pr-8">
+                    <span class="text-base font-black text-[#d4a359]">#${idx + 1}</span>
+                    <span class="name-badge" style="background:${m.color};">${escapeHtml(m.name)}</span>
+                    <span class="text-xs font-bold text-[#9ba8bf]">${escapeHtml(m.title)}</span>
+                    ${pwBadge}
+                  </div>
+                  ${teamSectionHtml}
+                  <div class="flex items-center justify-between text-xs font-bold text-[#e8dfd1] mb-1"><span>Lv.${m.level}</span><span>EXP ${m.exp} / 100</span></div>
+                  <div class="exp-bar-bg mb-2"><div class="exp-bar-fill" style="width:${m.exp}%;"></div></div>
+                  ${admin ? `<button type="button" class="rpg-btn rpg-btn-dark w-full btn-reset-member-pw" data-id="${m.id}" style="padding:0.28rem 0.5rem;font-size:0.74rem;" ${hasPw ? '' : 'disabled'}>${PX_ICONS.key}<span>${hasPw ? '重置密碼' : '尚未設定密碼'}</span></button>` : ''}
+                </div>`;
+            }).join('');
+      }
+
+      renderSelfPasswordPanel();
+      renderAdminVersesMgmt();
+    }
+
+    function renderBoard() {
+      const admin = isAdmin();
+      const activeMember = getActiveMember();
+      const myTeams = activeMember ? getMemberTeamIds(activeMember) : [];
+      const banner = document.getElementById('board-privacy-banner');
+      const filterBar = document.getElementById('board-team-filter-bar');
+      const teamSelect = document.getElementById('board-team-select');
+      const listEl = document.getElementById('board-messages-list');
+      if (!banner || !filterBar || !teamSelect || !listEl) return;
+
+      if (admin) {
+        banner.style.background = '#241e16'; banner.style.borderColor = '#d4a359'; banner.style.color = '#d4a359';
+        banner.innerHTML = `<span class="inline-flex items-center gap-1.5">${PX_ICONS.crown}<span>管理者模式：可檢視與發送留言至<strong>公開/全體或任意小組</strong>。</span></span>`;
+      } else {
+        banner.style.background = '#132428'; banner.style.borderColor = '#2b6b6e'; banner.style.color = '#86c5c8';
+        banner.innerHTML = `<span class="inline-flex items-center gap-1.5">${PX_ICONS.lock}<span>群組隱私隔離：僅顯示「公開/全體」與您已加入的小組（<strong>${escapeHtml(getMemberTeamsLabel(activeMember))}</strong>）留言。</span></span>`;
+      }
+
+      const selectableTeams = admin ? state.teams : state.teams.filter(t => myTeams.includes(t.id));
+      let fHtml = `<button type="button" class="team-chip ${state.boardTeamFilter === 'all' ? 'active' : ''} btn-board-filter" data-team="all">全部可見</button>`;
+      fHtml += `<button type="button" class="team-chip ${state.boardTeamFilter === PUBLIC_TEAM_ID ? 'active' : ''} btn-board-filter" data-team="${PUBLIC_TEAM_ID}">公開/全體</button>`;
+      selectableTeams.forEach(t => {
+        fHtml += `<button type="button" class="team-chip ${state.boardTeamFilter === t.id ? 'active' : ''} btn-board-filter" data-team="${t.id}" style="border-color:${t.color};"><span style="width:8px;height:8px;border-radius:999px;background:${t.color};display:inline-block;"></span>${escapeHtml(t.name)}</button>`;
+      });
+      filterBar.innerHTML = fHtml;
+
+      const prevSel = teamSelect.value;
+      teamSelect.innerHTML = `<option value="${PUBLIC_TEAM_ID}">公開/全體（所有成員可見）</option>` +
+        selectableTeams.map(t => `<option value="${t.id}">僅限「${escapeHtml(t.name)}」可見</option>`).join('');
+      if (prevSel && Array.from(teamSelect.options).some(o => o.value === prevSel)) teamSelect.value = prevSel;
+
+      const allMsgs = Array.isArray(state.messages) ? state.messages : [];
+      const visibleMsgs = allMsgs.filter(msg => {
+        if (admin) return state.boardTeamFilter === 'all' ? true : msg.teamId === state.boardTeamFilter;
+        const canSee = msg.teamId === PUBLIC_TEAM_ID || myTeams.includes(msg.teamId);
+        if (!canSee) return false;
+        return state.boardTeamFilter === 'all' ? true : msg.teamId === state.boardTeamFilter;
+      }).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+      listEl.innerHTML = visibleMsgs.length === 0
+        ? `<div class="rpg-subcard p-4 text-center text-xs font-bold text-[#9ba8bf]">這個群組目前還沒有留言，快來留第一則訊息吧！</div>`
+        : visibleMsgs.map(msg => {
+            const canDel = admin || msg.authorId === state.currentUser;
+            const timeLabel = msg.createdAt ? msg.createdAt.replace('T', ' ').slice(0, 16) : '';
+            const teamTag = msg.teamId === PUBLIC_TEAM_ID ? '公開/全體' : escapeHtml(getTeamName(msg.teamId));
+            const authorName = getUserDisplayName(msg.authorId);
+            const authorColor = getUserColor(msg.authorId);
+            return `
+              <div class="rpg-subcard p-3 flex flex-col gap-1.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="name-badge" style="background:${authorColor};font-size:0.72rem;padding:0.14rem 0.5rem;">${escapeHtml(authorName)}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-[#161e2e] text-[#9ba8bf] text-[10px] font-bold border border-[#3f4e6e]">${teamTag}</span>
+                    <span class="text-[11px] font-bold text-[#9ba8bf]">${escapeHtml(timeLabel)}</span>
+                  </div>
+                  ${canDel ? `<button type="button" class="rpg-btn rpg-btn-red btn-del-msg" data-id="${msg.id}" style="padding:0.18rem 0.45rem;font-size:0.7rem;">${PX_ICONS.close}刪除</button>` : ''}
+                </div>
+                <div class="text-sm font-bold text-[#f0ece1] leading-relaxed whitespace-pre-wrap">${escapeHtml(msg.text)}</div>
+              </div>`;
+          }).join('');
+    }
+
+    function renderCalendar() {
+      const admin = isAdmin();
+      const activeMember = getActiveMember();
+      const myTeams = activeMember ? getMemberTeamIds(activeMember) : [];
+      const privacyBanner = document.getElementById('cal-privacy-banner');
+      const filterBar = document.getElementById('cal-team-filter-bar');
+
+      if (privacyBanner) {
+        if (admin) {
+          privacyBanner.style.background = '#241e16'; privacyBanner.style.borderColor = '#d4a359'; privacyBanner.style.color = '#d4a359';
+          privacyBanner.innerHTML = `<span class="inline-flex items-center gap-1.5">${PX_ICONS.crown}<span>管理者檢視模式：可檢視<strong>全部隊伍</strong>行程（篩選：${state.selectedTeamFilter === 'all' ? '全部' : escapeHtml(getTeamName(state.selectedTeamFilter))}）</span></span>`;
+        } else {
+          privacyBanner.style.background = '#132428'; privacyBanner.style.borderColor = '#2b6b6e'; privacyBanner.style.color = '#86c5c8';
+          privacyBanner.innerHTML = `<span class="inline-flex items-center gap-1.5">${PX_ICONS.lock}<span>多小組隱私隔離：目前顯示您已加入的小組（<strong>${escapeHtml(getMemberTeamsLabel(activeMember))}</strong>）與「公開/全體」行程。</span></span>`;
+        }
+      }
+
+      if (filterBar) {
+        if (!admin && myTeams.length > 0) {
+          let fHtml = `<button type="button" class="team-chip ${state.calTeamFilter === 'all' ? 'active' : ''} btn-cal-filter" data-team="all">全部我的小組</button>`;
+          myTeams.forEach(tid => {
+            const t = state.teams.find(x => x.id === tid);
+            if (!t) return;
+            fHtml += `<button type="button" class="team-chip ${state.calTeamFilter === t.id ? 'active' : ''} btn-cal-filter" data-team="${t.id}" style="border-color:${t.color};"><span style="width:8px;height:8px;border-radius:999px;background:${t.color};display:inline-block;"></span>${escapeHtml(t.name)}</button>`;
+          });
+          fHtml += `<button type="button" class="team-chip ${state.calTeamFilter === PUBLIC_TEAM_ID ? 'active' : ''} btn-cal-filter" data-team="${PUBLIC_TEAM_ID}">公開/全體</button>`;
+          filterBar.innerHTML = fHtml;
+        } else {
+          filterBar.innerHTML = '';
+        }
+      }
+
+      const year = calViewDate.getFullYear();
+      const month = calViewDate.getMonth();
+      const titleEl = document.getElementById('cal-month-title');
+      if (titleEl) titleEl.textContent = `${year}年 ${month + 1}月`;
+      const todayStr = getTodayStr();
+      const visibleEvents = getVisibleEvents();
+
+      const gridEl = document.getElementById('calendar-grid');
+      if (gridEl) {
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        const prevDays = new Date(year, month, 0).getDate();
+        let cells = '';
+        for (let i = 0; i < 42; i++) {
+          let dNum, dMonth = month, isOther = false;
+          if (i < firstDay) { dNum = prevDays - firstDay + i + 1; dMonth = month - 1; isOther = true; }
+          else if (i >= firstDay + daysInMonth) { dNum = i - firstDay - daysInMonth + 1; dMonth = month + 1; isOther = true; }
+          else { dNum = i - firstDay + 1; }
+          const cellDate = new Date(year, dMonth, dNum);
+          const dateStr = `${cellDate.getFullYear()}-${String(cellDate.getMonth() + 1).padStart(2, '0')}-${String(cellDate.getDate()).padStart(2, '0')}`;
+          const dayEvents = visibleEvents.filter(e => e.date === dateStr);
+          const isToday = dateStr === todayStr;
+          cells += `
+            <div class="cal-cell ${isOther ? 'other-month' : ''} ${isToday ? 'today' : ''}" data-date="${dateStr}">
+              <div class="text-[11px] font-black ${isToday ? 'text-[#d4a359]' : 'text-[#e8dfd1]'}">${dNum}</div>
+              ${dayEvents.slice(0, 2).map(ev => `<div class="text-[10px] font-bold px-1 py-0.5 rounded bg-[#27334a] text-[#d4a359] truncate">${escapeHtml(ev.time || '')} ${escapeHtml(ev.title)}</div>`).join('')}
+              ${dayEvents.length > 2 ? `<div class="text-[9px] font-bold text-[#9ba8bf]">+${dayEvents.length - 2} 則</div>` : ''}
+            </div>`;
+        }
+        gridEl.innerHTML = cells;
+      }
+
+      const upcomingEl = document.getElementById('upcoming-events-list');
+      if (upcomingEl) {
+        const sorted = [...visibleEvents].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+        upcomingEl.innerHTML = sorted.length === 0
+          ? `<p class="text-xs font-bold text-[#9ba8bf]">目前沒有可見的行程。</p>`
+          : sorted.slice(0, 12).map(ev => {
+              const participants = Array.isArray(ev.participants) ? ev.participants : [];
+              const activeId = state.currentUser;
+              const hasJoined = participants.includes(activeId);
+              const targetMembers = ev.teamId === PUBLIC_TEAM_ID ? state.members : state.members.filter(m => isMemberInTeam(m, ev.teamId));
+              const joinedMembers = targetMembers.filter(m => participants.includes(m.id));
+              const pendingMembers = targetMembers.filter(m => !participants.includes(m.id));
+              const isCreatorOrAdmin = isAdmin() || ev.creatorId === activeId;
+              const isExpanded = expandedStatsEventIds.has(ev.id);
+              const pBadges = participants.map(pid => {
+                const m = state.members.find(x => x.id === pid);
+                return m ? `<span class="name-badge" style="background:${m.color};font-size:0.68rem;padding:0.12rem 0.45rem;">${escapeHtml(m.name)}</span>` : '';
+              }).join('');
+              const teamTag = ev.teamId === PUBLIC_TEAM_ID ? '公開/全體' : escapeHtml(getTeamName(ev.teamId));
+              const creatorName = ev.creatorId === ADMIN_VALUE ? '管理者' : (state.members.find(x => x.id === ev.creatorId)?.name || '成員');
+
+              const statsPanelHtml = isExpanded ? `
+                <div class="w-full mt-2 pt-2 border-t border-dashed border-[#3f4e6e] text-xs space-y-1.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2 text-[#e8dfd1] font-bold">
+                    <span>發起者：<strong class="text-[#d4a359]">${escapeHtml(creatorName)}</strong></span>
+                    <span>目標人數：<strong>${targetMembers.length} 人</strong> · 已加入：<strong class="text-emerald-400">${joinedMembers.length} 人</strong> · 未回覆：<strong class="text-[#9ba8bf]">${pendingMembers.length} 人</strong></span>
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span class="text-emerald-400 font-black">已同意：</span>
+                    ${joinedMembers.length ? joinedMembers.map(m => `<span class="name-badge" style="background:${m.color};font-size:0.66rem;padding:0.08rem 0.4rem;">${escapeHtml(m.name)}</span>`).join('') : `<span class="text-[#9ba8bf]">尚無成員加入</span>`}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-1">
+                    <span class="text-[#9ba8bf] font-black">尚未回覆：</span>
+                    ${pendingMembers.length ? pendingMembers.map(m => `<span class="px-1.5 py-0.5 rounded bg-[#0c111d] border border-[#3f4e6e] text-[#9ba8bf] text-[10px] font-bold">${escapeHtml(m.name)}</span>`).join('') : `<span class="text-emerald-400 font-bold">全員皆已回覆！</span>`}
+                  </div>
+                </div>` : '';
+
+              return `
+                <div class="rpg-subcard flex flex-col gap-1.5 p-2.5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-1.5 text-xs font-black text-[#d4a359]">
+                        <span>${ev.date} ${ev.time || ''} ${ev.location ? `· @${escapeHtml(ev.location)}` : ''}</span>
+                        <span class="px-1.5 py-0.5 rounded bg-[#161e2e] text-[#9ba8bf] text-[10px] border border-[#3f4e6e]">${teamTag}</span>
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-[#132428] text-[#86c5c8] text-[10px] border border-[#2b6b6e]">${PX_ICONS.paw}參加 ${participants.length} 人</span>
+                      </div>
+                      <div class="text-sm font-black text-[#f0ece1] mt-0.5">${escapeHtml(ev.title)}</div>
+                      <div class="flex flex-wrap gap-1 mt-1">${pBadges || '<span class="text-[11px] text-[#9ba8bf]">目前尚無人加入</span>'}</div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button type="button" class="rpg-btn ${hasJoined ? 'rpg-btn-teal' : 'rpg-btn-green'} btn-rsvp-event" data-id="${ev.id}" style="padding:0.25rem 0.55rem;font-size:0.72rem;">
+                        ${hasJoined ? `${PX_ICONS.check}<span>已加入（取消）</span>` : `${PX_ICONS.plus}<span>同意加入</span>`}
+                      </button>
+                      ${isCreatorOrAdmin ? `<button type="button" class="rpg-btn rpg-btn-dark btn-toggle-ev-stats" data-id="${ev.id}" style="padding:0.25rem 0.52rem;font-size:0.72rem;">${PX_ICONS.scroll}<span>${isExpanded ? '收合統計' : '統計名單'}</span></button>` : ''}
+                      <button type="button" class="rpg-btn rpg-btn-red btn-del-event" data-id="${ev.id}" style="padding:0.25rem 0.52rem;font-size:0.72rem;">刪除</button>
+                    </div>
+                  </div>
+                  ${statsPanelHtml}
+                </div>`;
+            }).join('');
+      }
+    }
+
+    function renderQuests() {
+      const listEl = document.getElementById('quests-list');
+      if (!listEl) return;
+      listEl.innerHTML = state.quests.length === 0
+        ? `<p class="text-sm font-bold text-[#9ba8bf]">目前沒有懸賞任務，發布一個給親友吧！</p>`
+        : state.quests.map(q => {
+            const assignee = state.members.find(m => m.id === q.assigneeId);
+            const creator = state.members.find(m => m.id === q.creatorId);
+            const goldR = q.goldReward || 80;
+            return `
+              <div class="rpg-subcard p-3 flex flex-col justify-between gap-2" style="${q.done ? 'border-color:#2b6b6e;background:#102124;' : ''}">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-xs font-black px-2 py-0.5 rounded bg-[#d4a359] text-[#161006]">+${goldR}G / +${q.expReward} EXP</span>
+                    <span class="text-[11px] font-bold text-[#9ba8bf]">來自：${creator ? escapeHtml(creator.name) : '公會'}</span>
+                  </div>
+                  <div class="text-sm font-black ${q.done ? 'line-through text-emerald-400' : 'text-[#f0ece1]'}">${escapeHtml(q.title)}</div>
+                  <div class="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-[#e8dfd1]">
+                    <span>指派給：</span>
+                    ${assignee ? `<span class="name-badge" style="background:${assignee.color};font-size:0.7rem;padding:0.1rem 0.45rem;">${escapeHtml(assignee.name)}</span>` : '全員'}
+                  </div>
+                </div>
+                <div class="flex gap-2 mt-1">
+                  ${q.done
+                    ? `<span class="inline-flex items-center gap-1 text-xs font-black text-emerald-400 py-1">${PX_ICONS.check}任務已完成</span>`
+                    : `<button type="button" class="rpg-btn rpg-btn-green flex-1 btn-complete-quest" data-id="${q.id}">${PX_ICONS.sword}完成任務 (+${goldR}G)</button>`}
+                  <button type="button" class="rpg-btn rpg-btn-red btn-del-quest" data-id="${q.id}">${PX_ICONS.close}</button>
+                </div>
+              </div>`;
+          }).join('');
+    }
+
+    function renderPetsAndShop() {
+      const ownedGrid = document.getElementById('owned-pets-grid');
+      const shopGrid = document.getElementById('shop-pets-grid');
+      if (!ownedGrid || !shopGrid) return;
+      const ownedIds = new Set(state.ownedPets.map(p => p.id));
+
+      ownedGrid.innerHTML = state.ownedPets.map(pet => {
+        const isActive = pet.id === state.activePetId;
+        return `
+          <div class="rpg-subcard p-4 text-center flex flex-col items-center gap-2" style="${isActive ? 'border-color:#d4a359;box-shadow:0 0 0 1px #d4a359;' : ''}">
+            <div class="flex items-center justify-between w-full">
+              <span class="inline-flex items-center gap-1 text-[10px] font-black px-1.5 py-0.5 rounded bg-[#0c111d] text-[#d4a359] border border-[#3f4e6e]">${isActive ? `${PX_ICONS.star}陪伴中` : '已解鎖'}</span>
+              ${!isActive ? `<button type="button" class="rpg-btn rpg-btn-wood btn-set-active-pet" data-id="${pet.id}" style="padding:0.15rem 0.45rem;font-size:0.68rem;">設為主寵</button>` : ''}
+            </div>
+            <div class="pet-sprite-wrap">${PET_SVGS[pet.type] || PET_SVGS.mushroom}</div>
+            <div class="text-base font-black text-[#f0ece1]">${escapeHtml(pet.name)} <span class="text-xs text-[#d4a359]">Lv.${pet.level}</span></div>
+            <div class="text-xs font-bold text-[#9ba8bf]">心情：${escapeHtml(pet.mood)}</div>
+            <div class="w-full">
+              <div class="flex justify-between text-[11px] font-bold text-[#e8dfd1] mb-0.5"><span>成長值</span><span>${pet.exp}/100</span></div>
+              <div class="exp-bar-bg"><div class="exp-bar-fill" style="width:${pet.exp}%;"></div></div>
+            </div>
+            <div class="flex gap-2 w-full mt-1">
+              <button type="button" class="rpg-btn rpg-btn-orange flex-1 btn-feed-pet" data-id="${pet.id}">餵食 (+20)</button>
+              <button type="button" class="rpg-btn rpg-btn-teal flex-1 btn-play-pet" data-id="${pet.id}">玩耍 (+25)</button>
+            </div>
+          </div>`;
+      }).join('');
+
+      const unowned = PET_CATALOG.filter(item => !ownedIds.has(item.id));
+      shopGrid.innerHTML = unowned.length === 0
+        ? `<div class="col-span-full text-center text-sm font-black text-[#d4a359] py-4">您已經收集了原之谷所有寵物夥伴！</div>`
+        : unowned.map(item => {
+            const canAfford = (state.gold || 0) >= item.price;
+            return `
+              <div class="rpg-subcard p-3 text-center flex flex-col items-center justify-between gap-2">
+                <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-[#0c111d] text-[#e8dfd1] border border-[#3f4e6e]">${item.category}</span>
+                <div style="opacity:0.94;">${PET_SVGS[item.type] || PET_SVGS.mushroom}</div>
+                <div class="text-sm font-black text-[#f0ece1]">${escapeHtml(item.name)}</div>
+                <div class="inline-flex items-center gap-1 text-xs font-black text-[#ffd447]">${PX_ICONS.coin}${item.price} G</div>
+                <button type="button" class="rpg-btn ${canAfford ? 'rpg-btn-orange' : 'rpg-btn-wood'} w-full btn-buy-pet" data-id="${item.id}" ${canAfford ? '' : 'disabled'}>
+                  ${canAfford ? `${PX_ICONS.shop}購買解鎖` : '金幣不足'}
+                </button>
+              </div>`;
+          }).join('');
+    }
+
+    function renderSyncConfig() {
+      const tEl = document.getElementById('cfg-timetree-url');
+      const lEl = document.getElementById('cfg-line-webhook');
+      const cUrl = document.getElementById('cfg-cloud-api-url');
+      const cRoom = document.getElementById('cfg-cloud-room-id');
+      if (tEl) tEl.value = state.syncConfig?.timetreeUrl || '';
+      if (lEl) lEl.value = state.syncConfig?.lineWebhook || '';
+      if (cUrl) cUrl.value = cloudCfg.apiUrl || '';
+      if (cRoom) cRoom.value = cloudCfg.roomId || 'default-tribe';
+      renderCloudStatus(cloudCfg.apiUrl ? 'idle' : 'local');
+    }
+
+    function renderAnnouncement() {
+      const textEl = document.getElementById('marquee-text');
+      const dotEl = document.getElementById('update-badge-dot');
+      const inputEl = document.getElementById('input-announcement-text');
+      const verEl = document.getElementById('admin-ann-version');
+      const annText = state.announcement || '歡迎來到原之谷行事曆！';
+      if (textEl) textEl.textContent = annText;
+      if (inputEl && document.activeElement !== inputEl) inputEl.value = annText;
+      if (verEl) verEl.textContent = `v${state.announcementVersion || 1}`;
+      if (dotEl) dotEl.classList.toggle('hidden', (state.clientVersion || 1) >= (state.announcementVersion || 1));
+    }
+
+    function initRegisterSwatches() {
+      const wrap = document.getElementById('reg-color-swatches');
+      if (!wrap) return;
+      wrap.innerHTML = BADGE_COLORS.map((hex, i) => `<button type="button" class="color-swatch ${i === 0 ? 'active' : ''}" data-color="${hex}" style="background:${hex};" title="${hex}"></button>`).join('');
+    }
+
+    function updateRegisterPreview() {
+      const name = document.getElementById('reg-name')?.value.trim() || '新成員';
+      const title = document.getElementById('reg-title')?.value.trim() || '山林探險家';
+      const color = document.getElementById('reg-color')?.value || '#c94a38';
+      const badge = document.getElementById('reg-badge-preview');
+      const titlePrev = document.getElementById('reg-title-preview');
+      if (badge) { badge.style.background = color; badge.innerHTML = `${escapeHtml(name)} <span style="opacity:0.9;">Lv.1</span>`; }
+      if (titlePrev) titlePrev.textContent = title;
+    }
+
+    function renderAll() {
+      try { applyViewMode(); } catch (e) { console.error(e); }
+      try { applyWeatherTheme(); } catch (e) { console.error(e); }
+      try { renderSfxBtn(); } catch (e) { console.error(e); }
+      try { renderGold(); } catch (e) { console.error(e); }
+      try { renderAnnouncement(); } catch (e) { console.error(e); }
+      try { renderDailyVerse(); } catch (e) { console.error(e); }
+      try { renderDailyCheckIn(); } catch (e) { console.error(e); }
+      try { renderMembersAndTeams(); } catch (e) { console.error(e); }
+      try { renderCalendar(); } catch (e) { console.error(e); }
+      try { renderBoard(); } catch (e) { console.error(e); }
+      try { renderQuests(); } catch (e) { console.error(e); }
+      try { renderPetsAndShop(); } catch (e) { console.error(e); }
+      try { renderSyncConfig(); } catch (e) { console.error(e); }
+    }
+
+    function generateShareText(mode = 'events') {
+      const ta = document.getElementById('sync-export-text');
+      const lineA = document.getElementById('btn-open-line-share');
+      let text = '';
+      if (mode === 'quests') {
+        const openQ = state.quests.filter(q => !q.done);
+        text = `原之谷行事曆 待解任務清單\n` + (openQ.length ? openQ.map(q => `• ${q.title}（${state.members.find(m => m.id === q.assigneeId)?.name || '全員'} / +${q.goldReward || 80}G）`).join('\n') : '目前所有任務都已完成！');
+      } else {
+        const sorted = [...getVisibleEvents()].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time)).slice(0, 10);
+        text = `原之谷行事曆 近期共享行程\n` + (sorted.length ? sorted.map(e => `• ${e.date} ${e.time || ''} ${e.title}${e.location ? ` @${e.location}` : ''}`).join('\n') : '目前沒有近期行程');
+      }
+      if (ta) ta.value = text;
+      if (lineA) lineA.href = `https://line.me/R/msg/text/?${encodeURIComponent(text)}`;
+    }
+
+    function parseSmartText(raw) {
+      const text = raw.trim();
+      if (!text) return null;
+      let dateStr = getTodayStr();
+      const fullDate = text.match(/(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+      const shortDate = text.match(/(\d{1,2})[\/\-](\d{1,2})/);
+      if (fullDate) dateStr = `${fullDate[1]}-${fullDate[2].padStart(2, '0')}-${fullDate[3].padStart(2, '0')}`;
+      else if (shortDate) dateStr = `${new Date().getFullYear()}-${shortDate[1].padStart(2, '0')}-${shortDate[2].padStart(2, '0')}`;
+      const timeMatch = text.match(/(\d{1,2}):(\d{2})/);
+      const timeStr = timeMatch ? `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}` : '18:00';
+      const locMatch = text.match(/@([^\s,，。]+)/);
+      const location = locMatch ? locMatch[1] : '';
+      const title = text.replace(/(\d{4}[\/\-]\d{1,2}[\/\-]\d{1,2})/, '').replace(/(\d{1,2}[\/\-]\d{1,2})/, '').replace(/(\d{1,2}:\d{2})/, '').replace(/@([^\s,，。]+)/, '').trim() || '同步行程';
+      return { title, date: dateStr, time: timeStr, location };
+    }
+
+    function exportIcs() {
+      const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//YuanValley//原之谷行事曆//ZH'];
+      getVisibleEvents().forEach(ev => {
+        const d = ev.date.replace(/-/g, '');
+        const t = (ev.time || '09:00').replace(/:/g, '') + '00';
+        lines.push('BEGIN:VEVENT', `UID:${ev.id}@yuanvalley.rpg`, `DTSTART:${d}T${t}`, `SUMMARY:${ev.title}`);
+        if (ev.location) lines.push(`LOCATION:${ev.location}`);
+        lines.push('END:VEVENT');
+      });
+      lines.push('END:VCALENDAR');
+      const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = `原之谷行事曆_${getTodayStr()}.ics`; a.click();
+      URL.revokeObjectURL(url); showToast('已下載可見範圍的 .ics 行事曆檔');
+    }
+
+    function parseIcsContent(content) {
+      const activeMember = getActiveMember();
+      const myTeams = activeMember ? getMemberTeamIds(activeMember) : [];
+      const defaultTeamId = isAdmin() ? PUBLIC_TEAM_ID : (myTeams[0] || PUBLIC_TEAM_ID);
+      const blocks = content.split('BEGIN:VEVENT').slice(1);
+      let added = 0;
+      blocks.forEach(block => {
+        const sumM = block.match(/SUMMARY:(.*)/);
+        const dtM = block.match(/DTSTART[^:]*:(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2}))?/);
+        const locM = block.match(/LOCATION:(.*)/);
+        if (!sumM || !dtM) return;
+        const title = sumM[1].trim();
+        const date = `${dtM[1]}-${dtM[2]}-${dtM[3]}`;
+        const time = dtM[4] ? `${dtM[4]}:${dtM[5]}` : '09:00';
+        const location = locM ? locM[1].trim() : '';
+        if (!state.events.some(e => e.title === title && e.date === date)) {
+          state.events.push({ id: 'ics_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6), title, date, time, location, teamId: defaultTeamId, participants: [] });
+          added++;
+        }
+      });
+      return added;
+    }
+
+    function showConfirmDialog(title, message, onConfirm) {
+      const t = document.getElementById('confirm-title');
+      const m = document.getElementById('confirm-message');
+      if (t) t.textContent = title;
+      if (m) m.textContent = message;
+      pendingConfirmCallback = onConfirm;
+      document.getElementById('modal-confirm')?.classList.remove('hidden');
+    }
+    function closeConfirmDialog() {
+      document.getElementById('modal-confirm')?.classList.add('hidden');
+      pendingConfirmCallback = null;
+    }
+
+    function openUserSetupModal(targetUserId) {
+      pendingSwitchUserId = targetUserId;
+      const targetName = document.getElementById('setup-target-name');
+      const pw1 = document.getElementById('input-setup-pw');
+      const pw2 = document.getElementById('input-setup-pw-confirm');
+      const errEl = document.getElementById('user-setup-error');
+      if (targetName) targetName.textContent = getUserDisplayName(targetUserId);
+      if (pw1) pw1.value = '';
+      if (pw2) pw2.value = '';
+      if (errEl) { errEl.textContent = ''; errEl.classList.add('hidden'); }
+      document.getElementById('modal-user-setup')?.classList.remove('hidden');
+      setTimeout(() => pw1?.focus(), 60);
+    }
+    function closeUserSetupModal() {
+      pendingSwitchUserId = null;
+      document.getElementById('modal-user-setup')?.classList.add('hidden');
+      const sel = document.getElementById('active-user-select');
+      if (sel) sel.value = state.currentUser;
+    }
+
+    function openUserLoginModal(targetUserId) {
+      pendingSwitchUserId = targetUserId;
+      const targetName = document.getElementById('login-target-name');
+      const pwInput = document.getElementById('input-login-pw');
+      const errEl = document.getElementById('user-login-error');
+      if (targetName) targetName.textContent = getUserDisplayName(targetUserId);
+      if (pwInput) pwInput.value = '';
+      if (errEl) errEl.classList.add('hidden');
+      document.getElementById('modal-user-login')?.classList.remove('hidden');
+      setTimeout(() => pwInput?.focus(), 60);
+    }
+    function closeUserLoginModal() {
+      pendingSwitchUserId = null;
+      document.getElementById('modal-user-login')?.classList.add('hidden');
+      const sel = document.getElementById('active-user-select');
+      if (sel) sel.value = state.currentUser;
+    }
+
+    function openEventModal(presetDate) {
+      const admin = isAdmin();
+      const activeMember = getActiveMember();
+      const myTeams = activeMember ? getMemberTeamIds(activeMember) : [];
+      const evDate = document.getElementById('ev-date');
+      if (evDate) evDate.value = presetDate || getTodayStr();
+      const evTeam = document.getElementById('ev-team');
+      if (evTeam) {
+        evTeam.innerHTML = admin
+          ? `<option value="${PUBLIC_TEAM_ID}">公開/全體（所有隊伍可見）</option>` + state.teams.map(t => `<option value="${t.id}">僅限「${escapeHtml(t.name)}」可見</option>`).join('')
+          : myTeams.map(tid => `<option value="${tid}">僅限「${escapeHtml(getTeamName(tid))}」可見</option>`).join('') + `<option value="${PUBLIC_TEAM_ID}">公開/全體（所有隊伍可見）</option>`;
+      }
+      const partBox = document.getElementById('ev-participants-box');
+      if (partBox) {
+        partBox.innerHTML = state.members.map(m => `
+          <label class="inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
+            <input type="checkbox" name="ev-part" value="${m.id}" ${!admin && m.id === activeMember?.id ? 'checked' : (admin ? 'checked' : '')} />
+            <span class="name-badge" style="background:${m.color};font-size:0.7rem;padding:0.12rem 0.45rem;">${escapeHtml(m.name)}</span>
+          </label>`).join('');
+      }
+      document.getElementById('modal-event')?.classList.remove('hidden');
+    }
+
+    function deleteTeamSafe(teamId, onDone) {
+      const team = state.teams.find(t => t.id === teamId);
+      if (!team) return;
+      const affected = state.members.filter(m => isMemberInTeam(m, team.id)).length;
+      showConfirmDialog(
+        `刪除隊伍「${team.name}」`,
+        `確定要刪除嗎？系統會從 ${affected} 位成員的清單中移除此小組；若成員因此無任何所屬小組，將自動安全轉移至「未分隊」。`,
+        () => {
+          state.members.forEach(m => { m.teamIds = getMemberTeamIds(m).filter(id => id !== team.id); });
+          state.teams = state.teams.filter(t => t.id !== team.id);
+          if (state.selectedTeamFilter === team.id) state.selectedTeamFilter = 'all';
+          if (state.calTeamFilter === team.id) state.calTeamFilter = 'all';
+          if (state.boardTeamFilter === team.id) state.boardTeamFilter = 'all';
+          saveState();
+          renderAll();
+          playSfx('pop');
+          showToast(`已刪除「${team.name}」，已同步更新成員所屬小組`);
+          if (typeof onDone === 'function') onDone();
+        }
+      );
+    }
+
+    function renderEditTeamsModal() {
+      const listEl = document.getElementById('edit-teams-list');
+      if (!listEl) return;
+      if (!Array.isArray(state.teams) || state.teams.length === 0) {
+        listEl.innerHTML = `<div class="rpg-subcard p-3 text-center text-xs font-bold text-[#9ba8bf]">目前尚無自訂小隊，請使用上方表單新增。</div>`;
+        return;
+      }
+      const colorOptions = [
+        { v: '#c94a38', l: '織布緋紅' },
+        { v: '#2b6b6e', l: '山林深青' },
+        { v: '#b88232', l: '赭金暖陽' },
+        { v: '#7048e8', l: '星空紫' },
+        { v: '#1c7ed6', l: '溪谷藍' },
+        { v: '#2b8a3e', l: '翠林綠' }
+      ];
+      listEl.innerHTML = state.teams.map(t => {
+        const teamMembers = state.members.filter(m => isMemberInTeam(m, t.id));
+        const candidateMembers = state.members.filter(m => !isMemberInTeam(m, t.id));
+        const opts = colorOptions.map(c => `<option value="${c.v}" ${t.color === c.v ? 'selected' : ''}>${c.l}</option>`).join('');
+        const memberChipsHtml = teamMembers.length === 0
+          ? `<span class="text-[11px] font-bold text-[#9ba8bf]">此小隊目前尚無成員</span>`
+          : teamMembers.map(m => `
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#161e2e] border border-[#3f4e6e] text-[11px] font-bold text-[#f0ece1]">
+                <span class="w-2 h-2 rounded-full" style="background:${escapeHtml(m.color)};"></span>
+                ${escapeHtml(m.name)}
+                <button type="button" class="btn-modal-remove-team-member text-rose-300 hover:text-rose-100 font-black ml-0.5" data-team="${t.id}" data-member="${m.id}" title="移出此小隊">×</button>
+              </span>`).join('');
+        const addMemberSelectHtml = candidateMembers.length === 0
+          ? `<span class="text-[11px] font-bold text-[#9ba8bf]">所有成員皆已加入</span>`
+          : `<div class="flex items-center gap-1.5 mt-1.5">
+               <select class="rpg-select modal-add-member-select" data-team="${t.id}" style="width:auto;min-width:150px;padding:0.22rem 0.45rem;font-size:0.74rem;">
+                 ${candidateMembers.map(m => `<option value="${m.id}">${escapeHtml(m.name)}（${escapeHtml(getMemberTeamsLabel(m))}）</option>`).join('')}
+               </select>
+               <button type="button" class="rpg-btn rpg-btn-green btn-modal-add-team-member" data-team="${t.id}" style="padding:0.22rem 0.55rem;font-size:0.72rem;">${PX_ICONS.plus}加入小隊</button>
+             </div>`;
+        return `
+          <div class="rpg-subcard p-2.5 flex flex-col gap-2" data-team-row="${t.id}">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <span class="w-3.5 h-3.5 rounded-full border border-[#090d16] shrink-0" style="background:${escapeHtml(t.color)};"></span>
+              <input type="text" class="rpg-input flex-1 edit-team-name" data-id="${t.id}" value="${escapeHtml(t.name)}" maxlength="16" aria-label="小隊名稱" />
+              <select class="rpg-select edit-team-color" data-id="${t.id}" style="width:auto;min-width:112px;" aria-label="小隊顏色">${opts}</select>
+              <span class="text-[11px] font-bold text-[#9ba8bf] shrink-0">${teamMembers.length} 人</span>
+              <div class="flex items-center gap-1 shrink-0">
+                <button type="button" class="rpg-btn rpg-btn-orange btn-save-team-edit" data-id="${t.id}" style="padding:0.25rem 0.55rem;font-size:0.72rem;">${PX_ICONS.save}儲存</button>
+                <button type="button" class="rpg-btn rpg-btn-red btn-modal-del-team" data-id="${t.id}" style="padding:0.25rem 0.5rem;font-size:0.72rem;">${PX_ICONS.close}</button>
+              </div>
+            </div>
+            <div class="p-2 rounded-lg bg-[#0c111d] border border-[#2e3b56]">
+              <div class="text-[11px] font-bold text-[#d4a359] mb-1">小隊成員名單：</div>
+              <div class="flex flex-wrap items-center gap-1.5">${memberChipsHtml}</div>
+              ${addMemberSelectHtml}
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    function bindEvents() {
+      const requireAdmin = (fn) => { if (!isAdmin()) { showToast('僅限管理者操作！'); return; } fn(); };
+
+      window.addEventListener('online', () => {
+        showToast('已恢復網路連線，正在同步雲端資料...');
+        if (getCloudEndpoint()) pushCloudState(false);
+      });
+      window.addEventListener('offline', () => {
+        renderCloudStatus('offline', '已切換至離線快取模式');
+        showToast('目前為離線狀態，變更會先安全儲存在本機');
+      });
+
+      document.getElementById('btn-save-cloud-cfg')?.addEventListener('click', () => {
+        saveCloudCfg({
+          apiUrl: document.getElementById('cfg-cloud-api-url')?.value || '',
+          roomId: document.getElementById('cfg-cloud-room-id')?.value || 'default-tribe'
+        });
+        showToast(cloudCfg.apiUrl ? '已儲存雲端 API 設定' : '已切換回純本機離線模式');
+      });
+      document.getElementById('btn-cloud-pull')?.addEventListener('click', () => pullCloudState(true));
+      document.getElementById('btn-cloud-push')?.addEventListener('click', () => pushCloudState(true));
+
+      const weatherBtn = document.getElementById('btn-weather-toggle');
+      const weatherMenu = document.getElementById('weather-menu');
+      weatherBtn?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        weatherMenu?.classList.toggle('hidden');
+      });
+      document.querySelectorAll('.weather-option').forEach(opt => {
+        opt.addEventListener('click', () => {
+          state.weatherMode = opt.dataset.weather;
+          saveState(); applyWeatherTheme(); weatherMenu?.classList.add('hidden'); playSfx('pop');
+          if (state.weatherMode === 'auto') {
+            showToast('已恢復自動偵測當地天氣');
+            fetchLocalWeather();
+          } else {
+            showToast(`已切換為「${WEATHER_META[state.weatherMode]?.label}」主題`);
+          }
+        });
+      });
+      document.addEventListener('click', () => weatherMenu?.classList.add('hidden'));
+
+      document.getElementById('btn-toggle-view-mode')?.addEventListener('click', () => {
+        state.viewMode = state.viewMode === 'mobile' ? 'desktop' : 'mobile';
+        saveState(); applyViewMode(); playSfx('pop');
+        showToast(state.viewMode === 'mobile' ? '已切換至手機版預覽' : '已切換至電腦版檢視');
+      });
+
+      document.getElementById('btn-app-update')?.addEventListener('click', () => {
+        state.clientVersion = state.announcementVersion || 1;
+        saveState(); renderAll(); playSfx('levelup');
+        if (getCloudEndpoint()) pullCloudState(true);
+        else showToast(`已更新為最新版本！(v${state.clientVersion})`);
+      });
+
+      document.getElementById('form-admin-announcement')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+        const text = document.getElementById('input-announcement-text')?.value.trim() || '';
+        if (!text) return;
+        state.announcement = text;
+        state.announcementVersion = (state.announcementVersion || 1) + 1;
+        saveState(); renderAnnouncement(); playSfx('pop');
+        showToast(`已發布新公告（v${state.announcementVersion}）！上方「更新」已亮起提示紅點`);
+      });
+
+      initRegisterSwatches();
+      document.getElementById('btn-open-register')?.addEventListener('click', () => {
+        document.getElementById('form-register')?.reset();
+        const regTitle = document.getElementById('reg-title');
+        const regColor = document.getElementById('reg-color');
+        if (regTitle) regTitle.value = '山林探險家';
+        if (regColor) regColor.value = BADGE_COLORS[0];
+        document.querySelectorAll('#reg-color-swatches .color-swatch').forEach((b, i) => b.classList.toggle('active', i === 0));
+        document.getElementById('reg-error')?.classList.add('hidden');
+        updateRegisterPreview();
+        document.getElementById('modal-register')?.classList.remove('hidden');
+      });
+      document.getElementById('reg-name')?.addEventListener('input', updateRegisterPreview);
+      document.getElementById('reg-title')?.addEventListener('input', updateRegisterPreview);
+      document.getElementById('reg-color-swatches')?.addEventListener('click', (e) => {
+        const sw = e.target.closest('.color-swatch');
+        if (!sw) return;
+        document.querySelectorAll('#reg-color-swatches .color-swatch').forEach(b => b.classList.remove('active'));
+        sw.classList.add('active');
+        const regColor = document.getElementById('reg-color');
+        if (regColor) regColor.value = sw.dataset.color;
+        updateRegisterPreview();
+      });
+      document.getElementById('form-register')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('reg-name')?.value.trim() || '';
+        const title = document.getElementById('reg-title')?.value.trim() || '山林探險家';
+        const color = document.getElementById('reg-color')?.value || BADGE_COLORS[0];
+        const pw1 = document.getElementById('reg-pw')?.value || '';
+        const pw2 = document.getElementById('reg-pw-confirm')?.value || '';
+        const errEl = document.getElementById('reg-error');
+        if (!name) { if (errEl) { errEl.textContent = '請輸入名稱。'; errEl.classList.remove('hidden'); } return; }
+        if (pw1.length < 4) { if (errEl) { errEl.textContent = '密碼長度至少需要 4 個字元。'; errEl.classList.remove('hidden'); } return; }
+        if (pw1 !== pw2) { if (errEl) { errEl.textContent = '兩次輸入的密碼不一致。'; errEl.classList.remove('hidden'); } return; }
+
+        const newId = 'm_' + Date.now();
+        state.members.push({ id: newId, name, title, color, teamIds: [], level: 1, exp: 0 });
+        await setUserPassword(newId, pw1);
+        state.currentUser = newId; state.calTeamFilter = 'all'; state.boardTeamFilter = 'all';
+        saveState(); document.getElementById('modal-register')?.classList.add('hidden');
+        renderAll(); generateShareText('events'); playSfx('levelup');
+        showToast(`註冊成功！歡迎「${name}」（目前：未分隊，等待管理者分配小組）`);
+      });
+
+      document.getElementById('active-user-select')?.addEventListener('change', (e) => {
+        const chosen = e.target.value;
+        if (chosen === state.currentUser) return;
+        e.target.value = state.currentUser;
+        if (!hasUserPassword(chosen)) openUserSetupModal(chosen);
+        else openUserLoginModal(chosen);
+      });
+
+      document.getElementById('form-user-setup')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const targetId = pendingSwitchUserId;
+        if (!targetId) return;
+        const pw1 = document.getElementById('input-setup-pw')?.value || '';
+        const pw2 = document.getElementById('input-setup-pw-confirm')?.value || '';
+        const errEl = document.getElementById('user-setup-error');
+        if (pw1.length < 4) { if (errEl) { errEl.textContent = '密碼長度至少需要 4 個字元。'; errEl.classList.remove('hidden'); } return; }
+        if (pw1 !== pw2) { if (errEl) { errEl.textContent = '兩次輸入的密碼不一致。'; errEl.classList.remove('hidden'); } return; }
+        await setUserPassword(targetId, pw1);
+        state.currentUser = targetId; state.calTeamFilter = 'all'; state.boardTeamFilter = 'all'; pendingSwitchUserId = null;
+        saveState(); document.getElementById('modal-user-setup')?.classList.add('hidden');
+        renderAll(); generateShareText('events'); playSfx('levelup');
+        showToast(`已設定「${getUserDisplayName(targetId)}」的個人密碼並成功登入！`);
+      });
+      document.getElementById('btn-user-setup-cancel')?.addEventListener('click', closeUserSetupModal);
+      document.getElementById('btn-user-setup-close')?.addEventListener('click', closeUserSetupModal);
+
+      document.getElementById('form-user-login')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const targetId = pendingSwitchUserId;
+        if (!targetId) return;
+        const pwInput = document.getElementById('input-login-pw');
+        const ok = await verifyUserPassword(targetId, pwInput?.value || '');
+        if (ok) {
+          state.currentUser = targetId; state.calTeamFilter = 'all'; state.boardTeamFilter = 'all'; pendingSwitchUserId = null;
+          saveState(); document.getElementById('modal-user-login')?.classList.add('hidden');
+          renderAll(); generateShareText('events'); playSfx('levelup');
+          showToast(`驗證成功！已登入「${getUserDisplayName(targetId)}」`);
+        } else {
+          document.getElementById('user-login-error')?.classList.remove('hidden');
+          if (pwInput) pwInput.value = '';
+          playSfx('pop');
+        }
+      });
+      document.getElementById('btn-user-login-cancel')?.addEventListener('click', closeUserLoginModal);
+      document.getElementById('btn-user-login-close')?.addEventListener('click', closeUserLoginModal);
+
+      document.getElementById('form-self-change-pw')?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const uid = state.currentUser;
+        const hasPw = hasUserPassword(uid);
+        const curPw = document.getElementById('input-self-current-pw')?.value || '';
+        const newPw = document.getElementById('input-self-new-pw')?.value || '';
+        const confirmPw = document.getElementById('input-self-confirm-pw')?.value || '';
+        const msgEl = document.getElementById('self-pw-msg');
+        const showSelfMsg = (text, isError) => {
+          if (!msgEl) return;
+          msgEl.textContent = text;
+          msgEl.className = `mt-2 text-xs font-black rounded-lg px-2.5 py-1.5 border ${isError ? 'text-rose-300 bg-rose-950/60 border-rose-500' : 'text-emerald-300 bg-emerald-950/60 border-emerald-500'}`;
+        };
+        if (hasPw && !(await verifyUserPassword(uid, curPw))) { showSelfMsg('目前密碼輸入錯誤，請重新確認。', true); return; }
+        if (newPw.length < 4) { showSelfMsg('新密碼長度至少需要 4 個字元。', true); return; }
+        if (newPw !== confirmPw) { showSelfMsg('兩次輸入的新密碼不一致。', true); return; }
+        await setUserPassword(uid, newPw);
+        e.target.reset(); renderMembersAndTeams();
+        showSelfMsg('密碼已更新並以 SHA-256 雜湊儲存！', false); playSfx('pop');
+        showToast(`已更新「${getUserDisplayName(uid)}」的個人密碼！`);
+      });
+
+      document.getElementById('btn-confirm-cancel')?.addEventListener('click', closeConfirmDialog);
+      document.getElementById('btn-confirm-ok')?.addEventListener('click', () => {
+        const cb = pendingConfirmCallback;
+        closeConfirmDialog();
+        if (typeof cb === 'function') cb();
+      });
+
+      document.querySelectorAll('.rpg-tab, .mobile-nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => { if (btn.dataset.tab) switchTab(btn.dataset.tab); });
+      });
+      document.getElementById('btn-quick-sync-tab')?.addEventListener('click', () => switchTab('sync'));
+      document.getElementById('btn-toggle-sfx')?.addEventListener('click', () => {
+        state.sfxEnabled = !state.sfxEnabled;
+        saveState();
+        renderSfxBtn();
+      });
+
+      document.getElementById('btn-daily-checkin')?.addEventListener('click', (e) => {
+        const uid = state.currentUser;
+        const today = getTodayStr();
+        if (!state.memberCheckIns || typeof state.memberCheckIns !== 'object') state.memberCheckIns = {};
+        const rec = state.memberCheckIns[uid] || { lastDate: '', streak: 0 };
+        if (rec.lastDate === today) {
+          showToast('今日已經簽到過囉！明天再來領取連簽獎勵。');
+          return;
+        }
+        const nextStreak = rec.lastDate === getYesterdayStr() ? (rec.streak || 0) + 1 : 1;
+        const reward = getCheckInReward(nextStreak);
+        state.memberCheckIns[uid] = { lastDate: today, streak: nextStreak };
+        grantReward(uid, reward.exp, reward.gold, e);
+        renderAll();
+        showToast(`簽到成功！連續第 ${nextStreak} 天，獲得 +${reward.gold}G / +${reward.exp} EXP`);
+      });
+
+      document.getElementById('btn-verse-random')?.addEventListener('click', () => {
+        const verses = getBibleVerses();
+        let next = state.currentVerseIndex;
+        if (verses.length > 1) {
+          while (next === state.currentVerseIndex) next = Math.floor(Math.random() * verses.length);
+        }
+        state.currentVerseIndex = next;
+        saveState();
+        renderDailyVerse();
+        playSfx('pop');
+      });
+
+      document.getElementById('btn-verse-amen')?.addEventListener('click', (e) => {
+        if (state.bibleClaimedDate === getTodayStr()) return;
+        state.bibleClaimedDate = getTodayStr();
+        grantReward(state.currentUser, 15, 30, e);
+        renderAll();
+        showToast('阿們！已領取每日靈糧 +30G / +15 EXP');
+      });
+
+      document.getElementById('btn-verse-copy')?.addEventListener('click', () => {
+        const verses = getBibleVerses();
+        const v = verses[state.currentVerseIndex % verses.length];
+        if (v) copyTextSafe(`原之谷行事曆 每日聖經金句\n「${v.text}」\n— ${v.ref}`, '已複製聖經金句！');
+      });
+
+      const openVerseModal = () => requireAdmin(() => {
+        document.getElementById('form-verse')?.reset();
+        document.getElementById('modal-verse')?.classList.remove('hidden');
+        setTimeout(() => document.getElementById('v-ref')?.focus(), 60);
+      });
+      document.getElementById('btn-open-add-verse')?.addEventListener('click', openVerseModal);
+      document.getElementById('btn-guild-add-verse')?.addEventListener('click', openVerseModal);
+
+      document.getElementById('form-verse')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+        const ref = document.getElementById('v-ref')?.value.trim() || '';
+        const text = document.getElementById('v-text')?.value.trim() || '';
+        if (!ref || !text) return;
+        if (!Array.isArray(state.bibleVerses) || state.bibleVerses.length === 0) {
+          state.bibleVerses = DEFAULT_BIBLE_VERSES.map(v => ({ ...v }));
+        }
+        state.bibleVerses.push({ ref, text });
+        state.currentVerseIndex = state.bibleVerses.length - 1;
+        saveState();
+        document.getElementById('modal-verse')?.classList.add('hidden');
+        renderDailyVerse();
+        renderAdminVersesMgmt();
+        playSfx('levelup');
+        showToast(`已新增金句「${ref}」並切換顯示！`);
+      });
+
+      document.getElementById('form-board-msg')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const teamId = document.getElementById('board-team-select')?.value || PUBLIC_TEAM_ID;
+        const text = document.getElementById('board-msg-input')?.value.trim() || '';
+        if (!text) return;
+        const activeMember = getActiveMember();
+        const myTeams = activeMember ? getMemberTeamIds(activeMember) : [];
+        if (!isAdmin() && teamId !== PUBLIC_TEAM_ID && !myTeams.includes(teamId)) {
+          showToast('您無法發送留言至未加入的群組！');
+          return;
+        }
+        if (!Array.isArray(state.messages)) state.messages = [];
+        state.messages.unshift({
+          id: 'msg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+          teamId,
+          authorId: state.currentUser,
+          text,
+          createdAt: new Date().toISOString()
+        });
+        grantReward(state.currentUser, 10, 10, e);
+        e.target.reset();
+        renderAll();
+        showToast('留言已發布！獲得 +10G / +10 EXP');
+      });
+
+      document.querySelectorAll('.btn-close-modal').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.modal) document.getElementById(btn.dataset.modal)?.classList.add('hidden');
+        });
+      });
+
+      const openEditTeamsModal = () => requireAdmin(() => {
+        renderEditTeamsModal();
+        document.getElementById('modal-edit-teams')?.classList.remove('hidden');
+        setTimeout(() => document.getElementById('quick-t-name')?.focus(), 60);
+      });
+      document.getElementById('btn-open-edit-teams')?.addEventListener('click', openEditTeamsModal);
+      document.getElementById('btn-guild-edit-teams')?.addEventListener('click', openEditTeamsModal);
+      document.getElementById('btn-open-add-team')?.addEventListener('click', () => requireAdmin(() => document.getElementById('modal-team')?.classList.remove('hidden')));
+      document.getElementById('btn-guild-add-team')?.addEventListener('click', () => requireAdmin(() => document.getElementById('modal-team')?.classList.remove('hidden')));
+      document.getElementById('btn-open-add-member')?.addEventListener('click', () => requireAdmin(() => document.getElementById('modal-member')?.classList.remove('hidden')));
+      document.getElementById('btn-guild-add-member')?.addEventListener('click', () => requireAdmin(() => document.getElementById('modal-member')?.classList.remove('hidden')));
+      document.getElementById('btn-open-add-event')?.addEventListener('click', () => openEventModal(getTodayStr()));
+      document.getElementById('btn-open-add-quest')?.addEventListener('click', () => document.getElementById('modal-quest')?.classList.remove('hidden'));
+
+      document.getElementById('btn-cal-prev')?.addEventListener('click', () => { calViewDate.setMonth(calViewDate.getMonth() - 1); renderCalendar(); });
+      document.getElementById('btn-cal-next')?.addEventListener('click', () => { calViewDate.setMonth(calViewDate.getMonth() + 1); renderCalendar(); });
+      document.getElementById('btn-cal-today')?.addEventListener('click', () => { calViewDate = new Date(); renderCalendar(); });
+      document.getElementById('calendar-grid')?.addEventListener('click', (e) => {
+        const cell = e.target.closest('.cal-cell');
+        if (cell?.dataset.date) openEventModal(cell.dataset.date);
+      });
+
+      document.getElementById('form-team')?.addEventListener('submit', (e) => {
+        e.preventDefault(); if (!isAdmin()) return;
+        const name = document.getElementById('t-name')?.value.trim() || '';
+        const color = document.getElementById('t-color')?.value || '#c94a38';
+        if (!name) return;
+        const id = 'team_' + Date.now();
+        state.teams.push({ id, name, color }); state.selectedTeamFilter = id;
+        saveState(); renderAll(); document.getElementById('modal-team')?.classList.add('hidden'); e.target.reset(); playSfx('pop');
+        showToast(`已建立新隊伍「${name}」`);
+      });
+
+      document.getElementById('form-quick-add-team')?.addEventListener('submit', (e) => {
+        e.preventDefault(); if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+        const name = document.getElementById('quick-t-name')?.value.trim() || '';
+        const color = document.getElementById('quick-t-color')?.value || '#c94a38';
+        if (!name) return;
+        const id = 'team_' + Date.now();
+        state.teams.push({ id, name, color });
+        state.selectedTeamFilter = id;
+        saveState(); renderAll(); renderEditTeamsModal();
+        e.target.reset(); playSfx('pop');
+        showToast(`已新增小隊「${name}」`);
+      });
+
+      document.getElementById('form-member')?.addEventListener('submit', (e) => {
+        e.preventDefault(); if (!isAdmin()) return;
+        const name = document.getElementById('m-name')?.value.trim() || '';
+        const title = document.getElementById('m-title')?.value.trim() || '山林冒險家';
+        const teamIds = Array.from(document.querySelectorAll('input[name="m-team-cb"]:checked')).map(c => c.value);
+        const color = document.getElementById('m-color')?.value || '#c94a38';
+        if (!name) return;
+        const newM = { id: 'm_' + Date.now(), name, title, color, teamIds, level: 1, exp: 0 };
+        state.members.push(newM);
+        saveState(); renderAll(); document.getElementById('modal-member')?.classList.add('hidden'); e.target.reset(); playSfx('levelup');
+        showToast(`歡迎「${name}」加入（${getMemberTeamsLabel(newM)}）`);
+      });
+
+      document.getElementById('form-event')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('ev-title')?.value.trim() || '';
+        const date = document.getElementById('ev-date')?.value || '';
+        const time = document.getElementById('ev-time')?.value || '';
+        const location = document.getElementById('ev-location')?.value.trim() || '';
+        const teamId = document.getElementById('ev-team')?.value || PUBLIC_TEAM_ID;
+        const participants = Array.from(document.querySelectorAll('input[name="ev-part"]:checked')).map(c => c.value);
+        if (!isAdmin() && !participants.includes(state.currentUser)) participants.unshift(state.currentUser);
+        if (!title || !date) return;
+        state.events.push({ id: 'ev_' + Date.now(), title, date, time, location, teamId, creatorId: state.currentUser, participants, rsvpRewarded: [...participants] });
+        grantReward(state.currentUser, 50, 40, e); renderAll(); document.getElementById('modal-event')?.classList.add('hidden'); e.target.reset();
+        showToast('行程已新增！獲得 +40G / +50 EXP');
+      });
+
+      document.getElementById('form-quest')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('q-title')?.value.trim() || '';
+        const assigneeId = document.getElementById('q-assignee')?.value || '';
+        const expReward = parseInt(document.getElementById('q-exp')?.value, 10) || 100;
+        const goldReward = expReward === 150 ? 130 : (expReward === 120 ? 100 : 80);
+        if (!title) return;
+        state.quests.unshift({ id: 'q_' + Date.now(), title, creatorId: state.currentUser, assigneeId, expReward, goldReward, done: false });
+        saveState(); renderQuests(); document.getElementById('modal-quest')?.classList.add('hidden'); e.target.reset(); playSfx('pop');
+        showToast('已發布親友互助任務');
+      });
+
+      document.addEventListener('change', (e) => {
+        const cb = e.target.closest('.cb-member-team');
+        if (!cb) {
+          if (e.target.name === 'm-team-cb') e.target.closest('.multi-team-chip')?.classList.toggle('checked', e.target.checked);
+          return;
+        }
+        if (!isAdmin()) { cb.checked = !cb.checked; showToast('僅限管理者操作！'); return; }
+        const member = state.members.find(m => m.id === cb.dataset.member);
+        const teamId = cb.dataset.team;
+        if (!member || !teamId) return;
+        let ids = getMemberTeamIds(member);
+        if (cb.checked) { if (!ids.includes(teamId)) ids.push(teamId); }
+        else { ids = ids.filter(id => id !== teamId); }
+        member.teamIds = ids;
+        saveState(); renderAll(); playSfx('pop');
+        showToast(`已更新「${member.name}」所屬小組：${getMemberTeamsLabel(member)}`);
+      });
+
+      document.addEventListener('click', (e) => {
+        const filterBtn = e.target.closest('.btn-filter-team');
+        if (filterBtn && isAdmin()) { state.selectedTeamFilter = filterBtn.dataset.team; saveState(); renderAll(); return; }
+
+        const calFilterBtn = e.target.closest('.btn-cal-filter');
+        if (calFilterBtn) { state.calTeamFilter = calFilterBtn.dataset.team; saveState(); renderCalendar(); return; }
+
+        const boardFilterBtn = e.target.closest('.btn-board-filter');
+        if (boardFilterBtn) { state.boardTeamFilter = boardFilterBtn.dataset.team; saveState(); renderBoard(); return; }
+
+        const delMsgBtn = e.target.closest('.btn-del-msg');
+        if (delMsgBtn) {
+          const msg = (state.messages || []).find(m => m.id === delMsgBtn.dataset.id);
+          if (!msg) return;
+          if (!isAdmin() && msg.authorId !== state.currentUser) { showToast('僅限作者本人或管理者刪除！'); return; }
+          state.messages = state.messages.filter(m => m.id !== msg.id);
+          saveState(); renderBoard(); playSfx('pop'); showToast('已刪除留言');
+          return;
+        }
+
+        const selVerseBtn = e.target.closest('.btn-select-verse');
+        if (selVerseBtn) {
+          const idx = parseInt(selVerseBtn.dataset.idx, 10);
+          if (!isNaN(idx)) { state.currentVerseIndex = idx; saveState(); renderDailyVerse(); playSfx('pop'); showToast('已切換上方每日聖經金句'); }
+          return;
+        }
+
+        const delVerseBtn = e.target.closest('.btn-del-verse');
+        if (delVerseBtn) {
+          requireAdmin(() => {
+            const verses = getBibleVerses();
+            if (verses.length <= 1) { showToast('至少需要保留 1 節聖經金句！'); return; }
+            const idx = parseInt(delVerseBtn.dataset.idx, 10);
+            if (isNaN(idx) || !verses[idx]) return;
+            const targetRef = verses[idx].ref;
+            showConfirmDialog(`刪除金句「${targetRef}」`, `確定要刪除「${targetRef}」嗎？`, () => {
+              state.bibleVerses = verses.filter((_, i) => i !== idx);
+              if (state.currentVerseIndex >= state.bibleVerses.length) state.currentVerseIndex = 0;
+              saveState(); renderDailyVerse(); renderAdminVersesMgmt(); playSfx('pop');
+              showToast(`已刪除金句「${targetRef}」`);
+            });
+          });
+          return;
+        }
+
+        const delTeamBtn = e.target.closest('.btn-delete-team');
+        if (delTeamBtn) {
+          requireAdmin(() => deleteTeamSafe(delTeamBtn.dataset.team));
+          return;
+        }
+
+        const saveTeamEditBtn = e.target.closest('.btn-save-team-edit');
+        if (saveTeamEditBtn) {
+          requireAdmin(() => {
+            const teamId = saveTeamEditBtn.dataset.id;
+            const team = state.teams.find(t => t.id === teamId);
+            const row = e.target.closest('[data-team-row]');
+            if (!team || !row) return;
+            const newName = row.querySelector('.edit-team-name')?.value.trim() || '';
+            const newColor = row.querySelector('.edit-team-color')?.value || team.color;
+            if (!newName) { showToast('小隊名稱不可為空！'); return; }
+            team.name = newName;
+            team.color = newColor;
+            saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
+            showToast(`已更新小隊「${newName}」`);
+          });
+          return;
+        }
+
+        const modalDelTeamBtn = e.target.closest('.btn-modal-del-team');
+        if (modalDelTeamBtn) {
+          requireAdmin(() => deleteTeamSafe(modalDelTeamBtn.dataset.id, () => renderEditTeamsModal()));
+          return;
+        }
+
+        const addTeamMemberBtn = e.target.closest('.btn-modal-add-team-member');
+        if (addTeamMemberBtn) {
+          requireAdmin(() => {
+            const teamId = addTeamMemberBtn.dataset.team;
+            const row = e.target.closest('[data-team-row]');
+            const memberId = row?.querySelector('.modal-add-member-select')?.value;
+            const team = state.teams.find(t => t.id === teamId);
+            const member = state.members.find(m => m.id === memberId);
+            if (!team || !member) return;
+            const ids = getMemberTeamIds(member);
+            if (!ids.includes(teamId)) ids.push(teamId);
+            member.teamIds = ids;
+            saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
+            showToast(`已將「${member.name}」加入「${team.name}」`);
+          });
+          return;
+        }
+
+        const removeTeamMemberBtn = e.target.closest('.btn-modal-remove-team-member');
+        if (removeTeamMemberBtn) {
+          requireAdmin(() => {
+            const teamId = removeTeamMemberBtn.dataset.team;
+            const memberId = removeTeamMemberBtn.dataset.member;
+            const team = state.teams.find(t => t.id === teamId);
+            const member = state.members.find(m => m.id === memberId);
+            if (!team || !member) return;
+            member.teamIds = getMemberTeamIds(member).filter(id => id !== teamId);
+            saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
+            showToast(`已將「${member.name}」移出「${team.name}」（無小組者自動歸為未分隊）`);
+          });
+          return;
+        }
+
+        const remBtn = e.target.closest('.btn-remove-member');
+        if (remBtn) {
+          requireAdmin(() => {
+            if (state.members.length <= 1) { showToast('至少需要保留一位成員！'); return; }
+            const target = state.members.find(m => m.id === remBtn.dataset.id);
+            if (!target) return;
+            showConfirmDialog(`移除成員「${target.name}」`, `確定要將「${target.name}」移出原之谷小隊嗎？`, () => {
+              state.members = state.members.filter(m => m.id !== target.id);
+              clearUserPassword(target.id);
+              if (state.currentUser === target.id) state.currentUser = state.members[0]?.id || ADMIN_VALUE;
+              saveState(); renderAll(); playSfx('pop'); showToast(`已移除「${target.name}」`);
+            });
+          });
+          return;
+        }
+
+        const resetPwBtn = e.target.closest('.btn-reset-member-pw');
+        if (resetPwBtn) {
+          requireAdmin(() => {
+            const target = state.members.find(m => m.id === resetPwBtn.dataset.id);
+            if (!target) return;
+            showConfirmDialog(`重置「${target.name}」的密碼`, `確定要清除「${target.name}」的個人密碼嗎？清除後該成員下次切換帳號時可重新設定密碼。`, () => {
+              clearUserPassword(target.id);
+              if (state.currentUser === target.id) state.currentUser = ADMIN_VALUE;
+              renderMembersAndTeams(); playSfx('pop'); showToast(`已重置「${target.name}」的密碼`);
+            });
+          });
+          return;
+        }
+
+        const rsvpBtn = e.target.closest('.btn-rsvp-event');
+        if (rsvpBtn) {
+          const ev = state.events.find(x => x.id === rsvpBtn.dataset.id);
+          if (!ev) return;
+          const uid = state.currentUser;
+          if (!Array.isArray(ev.participants)) ev.participants = [];
+          if (!Array.isArray(ev.rsvpRewarded)) ev.rsvpRewarded = [];
+          if (ev.participants.includes(uid)) {
+            ev.participants = ev.participants.filter(id => id !== uid);
+            saveState(); renderCalendar(); playSfx('pop'); showToast(`已取消參加「${ev.title}」`);
+          } else {
+            ev.participants.push(uid);
+            const firstTime = !ev.rsvpRewarded.includes(uid);
+            if (firstTime) { ev.rsvpRewarded.push(uid); grantReward(uid, 20, 15, e); showToast(`已加入「${ev.title}」！首次回覆獲得 +15G / +20 EXP`); }
+            else { saveState(); playSfx('pop'); showToast(`已重新加入「${ev.title}」`); }
+            renderCalendar();
+          }
+          return;
+        }
+
+        const statsBtn = e.target.closest('.btn-toggle-ev-stats');
+        if (statsBtn) {
+          const eid = statsBtn.dataset.id;
+          if (expandedStatsEventIds.has(eid)) expandedStatsEventIds.delete(eid);
+          else expandedStatsEventIds.add(eid);
+          renderCalendar();
+          return;
+        }
+
+        const delEvBtn = e.target.closest('.btn-del-event');
+        if (delEvBtn) {
+          state.events = state.events.filter(x => x.id !== delEvBtn.dataset.id);
+          expandedStatsEventIds.delete(delEvBtn.dataset.id);
+          saveState(); renderCalendar(); playSfx('pop'); showToast('已刪除行程');
+          return;
+        }
+
+        const compQBtn = e.target.closest('.btn-complete-quest');
+        if (compQBtn) {
+          const q = state.quests.find(x => x.id === compQBtn.dataset.id);
+          if (q && !q.done) {
+            q.done = true; const goldR = q.goldReward || 80;
+            grantReward(q.assigneeId || state.currentUser, q.expReward || 100, goldR, e);
+            renderAll(); showToast(`任務完成！獲得 +${goldR}G 與 +${q.expReward} EXP`);
+          }
+          return;
+        }
+
+        const delQBtn = e.target.closest('.btn-del-quest');
+        if (delQBtn) { state.quests = state.quests.filter(x => x.id !== delQBtn.dataset.id); saveState(); renderQuests(); playSfx('pop'); return; }
+
+        const activePetBtn = e.target.closest('.btn-set-active-pet');
+        if (activePetBtn) { state.activePetId = activePetBtn.dataset.id; saveState(); renderPetsAndShop(); playSfx('pop'); showToast('已更換牧場主寵！'); return; }
+
+        const feedBtn = e.target.closest('.btn-feed-pet');
+        if (feedBtn) {
+          const pet = state.ownedPets.find(p => p.id === feedBtn.dataset.id);
+          if (!pet) return;
+          pet.exp += 20; pet.mood = '吃飽飽超開心';
+          while (pet.exp >= 100) { pet.exp -= 100; pet.level += 1; }
+          saveState(); renderPetsAndShop(); playSfx('pop'); spawnFloatingText('餵食 +20', e.clientX, e.clientY);
+          return;
+        }
+
+        const playBtn = e.target.closest('.btn-play-pet');
+        if (playBtn) {
+          const pet = state.ownedPets.find(p => p.id === playBtn.dataset.id);
+          if (!pet) return;
+          pet.exp += 25; pet.mood = '活力滿滿';
+          while (pet.exp >= 100) { pet.exp -= 100; pet.level += 1; }
+          saveState(); renderPetsAndShop(); playSfx('levelup'); spawnFloatingText('玩耍 +25', e.clientX, e.clientY);
+          return;
+        }
+
+        const buyPetBtn = e.target.closest('.btn-buy-pet');
+        if (buyPetBtn) {
+          const catalogItem = PET_CATALOG.find(item => item.id === buyPetBtn.dataset.id);
+          if (!catalogItem || state.ownedPets.some(p => p.id === catalogItem.id)) return;
+          if ((state.gold || 0) < catalogItem.price) { showToast('金幣不足，快去完成任務或同步行事曆賺金幣吧！'); return; }
+          state.gold -= catalogItem.price;
+          state.ownedPets.push({ id: catalogItem.id, name: catalogItem.name, type: catalogItem.type, level: 1, exp: 0, mood: '剛加入牧場' });
+          state.activePetId = catalogItem.id;
+          saveState(); renderGold(); renderPetsAndShop(); playSfx('levelup');
+          spawnFloatingText(`解鎖 ${catalogItem.name}！`, e.clientX, e.clientY);
+          showToast(`恭喜解鎖「${catalogItem.name}」（${catalogItem.category}）！`);
+        }
+      });
+
+      document.getElementById('btn-parse-paste')?.addEventListener('click', (e) => {
+        const raw = document.getElementById('sync-paste-input')?.value || '';
+        const parsed = parseSmartText(raw);
+        if (!parsed) { showToast('請先貼上行程文字'); return; }
+        const activeMember = getActiveMember();
+        const myTeams = activeMember ? getMemberTeamIds(activeMember) : [];
+        const defaultTeamId = isAdmin() ? PUBLIC_TEAM_ID : (myTeams[0] || PUBLIC_TEAM_ID);
+        state.events.push({ id: 'paste_' + Date.now(), title: parsed.title, date: parsed.date, time: parsed.time, location: parsed.location, teamId: defaultTeamId, participants: [] });
+        grantReward(state.currentUser, 60, 50, e); renderAll(); showToast(`已匯入「${parsed.title}」並獲得 +50G`);
+      });
+
+      document.getElementById('btn-import-ics')?.addEventListener('click', (e) => {
+        const file = document.getElementById('sync-ics-file')?.files?.[0];
+        if (!file) { showToast('請先選擇 .ics 檔案'); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const count = parseIcsContent(String(reader.result || ''));
+          if (count > 0) { grantReward(state.currentUser, 60, 50, e); renderAll(); showToast(`成功匯入 ${count} 筆 .ics 行程並獲得 +50G`); }
+          else showToast('未在 .ics 檔案中找到可匯入的新行程');
+        };
+        reader.readAsText(file);
+      });
+
+      document.getElementById('btn-export-ics')?.addEventListener('click', exportIcs);
+      document.getElementById('btn-gen-line-events')?.addEventListener('click', () => generateShareText('events'));
+      document.getElementById('btn-gen-line-quests')?.addEventListener('click', () => generateShareText('quests'));
+      document.getElementById('btn-copy-sync-text')?.addEventListener('click', () => {
+        const txt = document.getElementById('sync-export-text')?.value || '';
+        if (!txt) return;
+        copyTextSafe(txt, '已複製 LINE 分享訊息');
+      });
+      document.getElementById('btn-save-sync-cfg')?.addEventListener('click', () => {
+        state.syncConfig = {
+          timetreeUrl: document.getElementById('cfg-timetree-url')?.value.trim() || '',
+          lineWebhook: document.getElementById('cfg-line-webhook')?.value.trim() || ''
+        };
+        saveState(); playSfx('pop'); showToast('已儲存外部同步連結設定');
+      });
+    }
+
+    function initApp() {
+      hydrateStaticIcons();
+      renderAll();
+      generateShareText('events');
+      bindEvents();
+      fetchLocalWeather();
+      if (getCloudEndpoint()) pullCloudState(false);
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', initApp);
+    } else {
+      initApp();
+    }
+  </script>
+</body>
+</html>
