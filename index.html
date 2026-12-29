@@ -8,6 +8,38 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=DotGothic16&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet" />
+  <script>
+    // 1. 一鍵分享連結初始化：在主程式啟動前自動接手 ?room=...&key=... 並清除網址列上的 key
+    (function bootstrapYuanvalleyShareLink() {
+      const DEFAULT_ENDPOINT = 'https://yuanvalley-sync.a89123068.workers.dev/api/valley';
+      const CLOUD_CFG_KEY = 'yuanvalley_cloud_cfg_v1';
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const room = params.get('room');
+        const key = params.get('key');
+        const api = params.get('api');
+
+        let cfg = {};
+        try { cfg = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}'); } catch (e) {}
+
+        if (room || key || api) {
+          const nextCfg = {
+            apiUrl: (api || cfg.apiUrl || DEFAULT_ENDPOINT).trim(),
+            roomId: (room || cfg.roomId || 'default-tribe').trim(),
+            roomKey: (key !== null ? key : (cfg.roomKey || '')).trim()
+          };
+          localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(nextCfg));
+        }
+
+        if (key !== null) {
+          params.delete('key');
+          const nextQuery = params.toString();
+          const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+        }
+      } catch (e) {}
+    })();
+  </script>
 
   <style>
     :root {
@@ -659,26 +691,31 @@
           <section id="tab-sync" class="tab-panel hidden-tab">
             <div class="mb-4">
               <h2 class="text-lg font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="tree"></span>雲端 API / TimeTree / LINE 同步中心</h2>
-              <p class="text-xs font-bold text-[#9ba8bf]">採用<strong>離線快取優先（Offline-First）</strong>：每次修改會立即寫入本機 <code>localStorage</code>，並於連線時自動防抖同步至雲端 API。</p>
+              <p class="text-xs font-bold text-[#9ba8bf]">採用<strong>離線快取優先（Offline-First）</strong>：每次修改會立即寫入本機 <code>localStorage</code>，並透過房間鑰匙（<code>X-Room-Key</code>）與雲端同步；<strong>本機登入身分不會跟著雲端覆蓋</strong>。</p>
             </div>
 
             <div class="rpg-subcard p-4 mb-4" style="border-color:#d4a359;">
               <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                <h3 class="text-sm font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="sync"></span>雲端資料庫 API 同步設定（選填）</h3>
+                <h3 class="text-sm font-black text-[#d4a359] flex items-center gap-1.5"><span data-px="sync"></span>雲端資料庫 API 與房間鑰匙設定</h3>
                 <span id="sync-rev-info" class="text-[11px] font-bold text-[#9ba8bf]">版本：rev 0 · 尚未連線雲端</span>
               </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-2 mb-3">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
                 <div>
                   <label for="cfg-cloud-api-url" class="block text-xs font-bold text-[#e8dfd1] mb-1">雲端 API Endpoint（支援 GET / PUT JSON）</label>
-                  <input id="cfg-cloud-api-url" type="url" class="rpg-input" placeholder="https://your-worker.example.com/api/valley" />
+                  <input id="cfg-cloud-api-url" type="url" class="rpg-input" placeholder="https://yuanvalley-sync.a89123068.workers.dev/api/valley" />
                 </div>
                 <div>
                   <label for="cfg-cloud-room-id" class="block text-xs font-bold text-[#e8dfd1] mb-1">同步房間代碼（Room ID）</label>
                   <input id="cfg-cloud-room-id" type="text" class="rpg-input" placeholder="default-tribe" />
                 </div>
+                <div>
+                  <label for="cfg-cloud-room-key" class="block text-xs font-bold text-[#e8dfd1] mb-1">房間鑰匙（X-Room-Key）</label>
+                  <input id="cfg-cloud-room-key" type="password" class="rpg-input" placeholder="對應 ROOM_KEYS 密碼（選填）" autocomplete="off" />
+                </div>
               </div>
               <div class="flex flex-wrap gap-2">
                 <button id="btn-save-cloud-cfg" type="button" class="rpg-btn rpg-btn-orange"><span data-px="save"></span>儲存並啟用雲端設定</button>
+                <button id="btn-copy-share-link" type="button" class="rpg-btn rpg-btn-dark"><span data-px="copy"></span>複製一鍵分享連結</button>
                 <button id="btn-cloud-pull" type="button" class="rpg-btn rpg-btn-teal"><span data-px="sync"></span>立即從雲端拉取</button>
                 <button id="btn-cloud-push" type="button" class="rpg-btn rpg-btn-green"><span data-px="star"></span>立即推送至雲端</button>
               </div>
@@ -1092,6 +1129,8 @@
     const STORAGE_KEY = 'yuanvalley_rpg_v4';
     const USER_PW_HASHES_KEY = 'yuanvalley_user_pw_hashes';
     const CLOUD_CFG_KEY = 'yuanvalley_cloud_cfg_v1';
+    const LOCAL_USER_KEY = 'yuanvalley_current_user_id';
+    const DEFAULT_CLOUD_API_URL = 'https://yuanvalley-sync.a89123068.workers.dev/api/valley';
     const ADMIN_VALUE = 'admin';
     const PUBLIC_TEAM_ID = 'public';
     const UNASSIGNED_TEAM_ID = 'unassigned';
@@ -1138,6 +1177,24 @@
       { ref: '詩篇 119:105', text: '你的話是我腳前的燈，是我路上的光。' },
       { ref: '馬太福音 11:28', text: '凡勞苦擔重擔的人可以到我這裡來，我就使你們得安息。' }
     ];
+
+    // 2. 本機專屬身分管理：不跟著雲端同步，確保重整或他機推送不會把帳號蓋成別人或管理員
+    function getSavedLocalUserId() {
+      try { return localStorage.getItem(LOCAL_USER_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setLocalCurrentUser(userId) {
+      state.currentUser = userId;
+      try { localStorage.setItem(LOCAL_USER_KEY, userId); } catch (e) {}
+    }
+    function resolveLocalUser(targetState) {
+      const savedId = getSavedLocalUserId();
+      if (savedId === ADMIN_VALUE) return ADMIN_VALUE;
+      if (savedId && Array.isArray(targetState.members) && targetState.members.some(m => m.id === savedId)) {
+        return savedId;
+      }
+      // 找不到本機登入紀錄時，優先選第一位一般成員，絕對不預設跳成管理者
+      return (Array.isArray(targetState.members) && targetState.members[0]?.id) || ADMIN_VALUE;
+    }
 
     // SHA-256 密碼雜湊工具
     function sha256Fallback(str) {
@@ -1272,16 +1329,31 @@
     function loadCloudCfg() {
       try {
         const raw = JSON.parse(localStorage.getItem(CLOUD_CFG_KEY) || '{}');
-        return { apiUrl: String(raw.apiUrl || '').trim(), roomId: String(raw.roomId || 'default-tribe').trim() || 'default-tribe' };
+        return {
+          apiUrl: String(raw.apiUrl || DEFAULT_CLOUD_API_URL).trim(),
+          roomId: String(raw.roomId || 'default-tribe').trim() || 'default-tribe',
+          roomKey: String(raw.roomKey || '').trim()
+        };
       } catch (e) {
-        return { apiUrl: '', roomId: 'default-tribe' };
+        return { apiUrl: DEFAULT_CLOUD_API_URL, roomId: 'default-tribe', roomKey: '' };
       }
     }
 
     function saveCloudCfg(cfg) {
-      cloudCfg = { apiUrl: String(cfg.apiUrl || '').trim(), roomId: String(cfg.roomId || 'default-tribe').trim() || 'default-tribe' };
+      cloudCfg = {
+        apiUrl: String(cfg.apiUrl || DEFAULT_CLOUD_API_URL).trim(),
+        roomId: String(cfg.roomId || 'default-tribe').trim() || 'default-tribe',
+        roomKey: String(cfg.roomKey || '').trim()
+      };
       try { localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg)); } catch (e) {}
       renderCloudStatus('idle');
+    }
+
+    function getCloudHeaders(includeJson = true) {
+      const headers = {};
+      if (includeJson) headers['Content-Type'] = 'application/json';
+      if (cloudCfg.roomKey) headers['X-Room-Key'] = cloudCfg.roomKey;
+      return headers;
     }
 
     function renderCloudStatus(mode, detail) {
@@ -1289,7 +1361,7 @@
       const revInfo = document.getElementById('sync-rev-info');
       const revText = `rev ${state.rev || 1}${state.updatedAt ? ` · 更新於 ${state.updatedAt.slice(11, 19)}` : ''}`;
       if (revInfo) {
-        revInfo.textContent = detail ? `${revText} · ${detail}` : `${revText} · ${cloudCfg.apiUrl ? '已設定雲端 API' : '僅使用本機離線快取'}`;
+        revInfo.textContent = detail ? `${revText} · ${detail}` : `${revText} · ${cloudCfg.apiUrl ? `房間：${cloudCfg.roomId}` : '僅使用本機離線快取'}`;
       }
       if (!pill) return;
       pill.classList.remove('synced', 'syncing', 'offline');
@@ -1342,6 +1414,8 @@
         if (!Array.isArray(parsed.messages)) parsed.messages = [];
         if (!parsed.memberCheckIns || typeof parsed.memberCheckIns !== 'object') parsed.memberCheckIns = {};
         if (!parsed.boardTeamFilter) parsed.boardTeamFilter = 'all';
+        // 優先使用本機獨立保存的登入者 ID
+        parsed.currentUser = resolveLocalUser(parsed);
         return parsed;
       } catch (err) { return getDefaultState(); }
     }
@@ -1362,6 +1436,12 @@
       }
     }
 
+    function buildSyncPayload() {
+      // 上傳雲端前排除個人裝置專屬欄位，避免覆蓋別人的登入身分或畫面偏好
+      const { currentUser, selectedTeamFilter, calTeamFilter, boardTeamFilter, viewMode, weatherMode, detectedWeather, detectedTemp, detectedLocationLabel, ...sharedState } = state;
+      return sharedState;
+    }
+
     async function pushCloudState(manual = false) {
       const endpoint = getCloudEndpoint();
       if (!endpoint) {
@@ -1372,9 +1452,14 @@
       try {
         const res = await fetch(endpoint, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ rev: state.rev || 1, updatedAt: state.updatedAt, state })
+          headers: getCloudHeaders(true),
+          body: JSON.stringify({ rev: state.rev || 1, updatedAt: state.updatedAt, state: buildSyncPayload() })
         });
+        if (res.status === 401) {
+          renderCloudStatus('offline', '房間鑰匙驗證失敗 (401)');
+          if (manual) showToast('房間鑰匙 (X-Room-Key) 錯誤或未填寫，請重新確認');
+          return;
+        }
         if (res.status === 409) {
           const conflict = await res.json().catch(() => ({}));
           if (conflict && conflict.state) {
@@ -1401,7 +1486,16 @@
       }
       renderCloudStatus('syncing');
       try {
-        const res = await fetch(endpoint, { cache: 'no-store' });
+        const res = await fetch(endpoint, {
+          method: 'GET',
+          headers: getCloudHeaders(false),
+          cache: 'no-store'
+        });
+        if (res.status === 401) {
+          renderCloudStatus('offline', '房間鑰匙驗證失敗 (401)');
+          if (manual) showToast('房間鑰匙 (X-Room-Key) 錯誤或未填寫，請透過一鍵連結重新開啟');
+          return;
+        }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const remote = await res.json();
         const remoteState = remote?.state || remote;
@@ -1425,7 +1519,21 @@
 
     function applyRemoteState(remoteState) {
       isApplyingRemote = true;
-      state = Object.assign(getDefaultState(), remoteState);
+      // 保留這台裝置的個人登入身分、篩選器與介面主題，不被雲端覆蓋
+      const localSnapshot = {
+        currentUser: state.currentUser,
+        selectedTeamFilter: state.selectedTeamFilter,
+        calTeamFilter: state.calTeamFilter,
+        boardTeamFilter: state.boardTeamFilter,
+        viewMode: state.viewMode,
+        weatherMode: state.weatherMode,
+        detectedWeather: state.detectedWeather,
+        detectedTemp: state.detectedTemp,
+        detectedLocationLabel: state.detectedLocationLabel
+      };
+      state = Object.assign(getDefaultState(), remoteState, localSnapshot);
+      // 若這台裝置原本的帳號還存在就繼續保持，否則安全回退至第一位一般成員
+      state.currentUser = resolveLocalUser(state);
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (err) {}
       renderAll();
       generateShareText('events');
@@ -1522,7 +1630,6 @@
       }
     }
 
-    // 優先使用瀏覽器 Geolocation API 取得當地天氣，失敗時 fallback 至 IP 定位與預設座標
     async function fetchLocalWeather() {
       const applyWeatherFromCoords = async (lat, lon, sourceLabel) => {
         const res = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&current_weather=true`);
@@ -2248,10 +2355,12 @@
       const lEl = document.getElementById('cfg-line-webhook');
       const cUrl = document.getElementById('cfg-cloud-api-url');
       const cRoom = document.getElementById('cfg-cloud-room-id');
+      const cKey = document.getElementById('cfg-cloud-room-key');
       if (tEl) tEl.value = state.syncConfig?.timetreeUrl || '';
       if (lEl) lEl.value = state.syncConfig?.lineWebhook || '';
-      if (cUrl) cUrl.value = cloudCfg.apiUrl || '';
+      if (cUrl) cUrl.value = cloudCfg.apiUrl || DEFAULT_CLOUD_API_URL;
       if (cRoom) cRoom.value = cloudCfg.roomId || 'default-tribe';
+      if (cKey) cKey.value = cloudCfg.roomKey || '';
       renderCloudStatus(cloudCfg.apiUrl ? 'idle' : 'local');
     }
 
@@ -2535,10 +2644,20 @@
 
       document.getElementById('btn-save-cloud-cfg')?.addEventListener('click', () => {
         saveCloudCfg({
-          apiUrl: document.getElementById('cfg-cloud-api-url')?.value || '',
-          roomId: document.getElementById('cfg-cloud-room-id')?.value || 'default-tribe'
+          apiUrl: document.getElementById('cfg-cloud-api-url')?.value || DEFAULT_CLOUD_API_URL,
+          roomId: document.getElementById('cfg-cloud-room-id')?.value || 'default-tribe',
+          roomKey: document.getElementById('cfg-cloud-room-key')?.value || ''
         });
-        showToast(cloudCfg.apiUrl ? '已儲存雲端 API 設定' : '已切換回純本機離線模式');
+        showToast(cloudCfg.apiUrl ? '已儲存雲端 API 與房間鑰匙設定' : '已切換回純本機離線模式');
+      });
+      document.getElementById('btn-copy-share-link')?.addEventListener('click', () => {
+        const room = document.getElementById('cfg-cloud-room-id')?.value.trim() || cloudCfg.roomId || 'default-tribe';
+        const key = document.getElementById('cfg-cloud-room-key')?.value.trim() || cloudCfg.roomKey || '';
+        const params = new URLSearchParams();
+        params.set('room', room);
+        if (key) params.set('key', key);
+        const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
+        copyTextSafe(shareUrl, `已複製「${room}」的一鍵同步分享連結！`);
       });
       document.getElementById('btn-cloud-pull')?.addEventListener('click', () => pullCloudState(true));
       document.getElementById('btn-cloud-push')?.addEventListener('click', () => pushCloudState(true));
@@ -2625,10 +2744,11 @@
         const newId = 'm_' + Date.now();
         state.members.push({ id: newId, name, title, color, teamIds: [], level: 1, exp: 0 });
         await setUserPassword(newId, pw1);
-        state.currentUser = newId; state.calTeamFilter = 'all'; state.boardTeamFilter = 'all';
+        setLocalCurrentUser(newId);
+        state.calTeamFilter = 'all'; state.boardTeamFilter = 'all';
         saveState(); document.getElementById('modal-register')?.classList.add('hidden');
         renderAll(); generateShareText('events'); playSfx('levelup');
-        showToast(`註冊成功！歡迎「${name}」（目前：未分隊，等待管理者分配小組）`);
+        showToast(`註冊成功！歡迎「${name}」（已記住您的裝置登入身分）`);
       });
 
       document.getElementById('active-user-select')?.addEventListener('change', (e) => {
@@ -2649,7 +2769,8 @@
         if (pw1.length < 4) { if (errEl) { errEl.textContent = '密碼長度至少需要 4 個字元。'; errEl.classList.remove('hidden'); } return; }
         if (pw1 !== pw2) { if (errEl) { errEl.textContent = '兩次輸入的密碼不一致。'; errEl.classList.remove('hidden'); } return; }
         await setUserPassword(targetId, pw1);
-        state.currentUser = targetId; state.calTeamFilter = 'all'; state.boardTeamFilter = 'all'; pendingSwitchUserId = null;
+        setLocalCurrentUser(targetId);
+        state.calTeamFilter = 'all'; state.boardTeamFilter = 'all'; pendingSwitchUserId = null;
         saveState(); document.getElementById('modal-user-setup')?.classList.add('hidden');
         renderAll(); generateShareText('events'); playSfx('levelup');
         showToast(`已設定「${getUserDisplayName(targetId)}」的個人密碼並成功登入！`);
@@ -2664,7 +2785,8 @@
         const pwInput = document.getElementById('input-login-pw');
         const ok = await verifyUserPassword(targetId, pwInput?.value || '');
         if (ok) {
-          state.currentUser = targetId; state.calTeamFilter = 'all'; state.boardTeamFilter = 'all'; pendingSwitchUserId = null;
+          setLocalCurrentUser(targetId);
+          state.calTeamFilter = 'all'; state.boardTeamFilter = 'all'; pendingSwitchUserId = null;
           saveState(); document.getElementById('modal-user-login')?.classList.add('hidden');
           renderAll(); generateShareText('events'); playSfx('levelup');
           showToast(`驗證成功！已登入「${getUserDisplayName(targetId)}」`);
@@ -2895,35 +3017,37 @@
         e.preventDefault();
         const title = document.getElementById('q-title')?.value.trim() || '';
         const assigneeId = document.getElementById('q-assignee')?.value || '';
-        const expReward = parseInt(document.getElementById('q-exp')?.value, 10) || 100;
+        const expReward = parseInt(document.getElementById('q-exp')?.value || '100', 10);
         const goldReward = expReward === 150 ? 130 : (expReward === 120 ? 100 : 80);
         if (!title) return;
         state.quests.unshift({ id: 'q_' + Date.now(), title, creatorId: state.currentUser, assigneeId, expReward, goldReward, done: false });
         saveState(); renderQuests(); document.getElementById('modal-quest')?.classList.add('hidden'); e.target.reset(); playSfx('pop');
-        showToast('已發布親友互助任務');
+        showToast('已發布親友互助任務！');
       });
 
       document.addEventListener('change', (e) => {
-        const cb = e.target.closest('.cb-member-team');
-        if (!cb) {
-          if (e.target.name === 'm-team-cb') e.target.closest('.multi-team-chip')?.classList.toggle('checked', e.target.checked);
-          return;
+        if (e.target.name === 'm-team-cb') {
+          e.target.closest('.multi-team-chip')?.classList.toggle('checked', e.target.checked);
         }
-        if (!isAdmin()) { cb.checked = !cb.checked; showToast('僅限管理者操作！'); return; }
-        const member = state.members.find(m => m.id === cb.dataset.member);
-        const teamId = cb.dataset.team;
-        if (!member || !teamId) return;
-        let ids = getMemberTeamIds(member);
-        if (cb.checked) { if (!ids.includes(teamId)) ids.push(teamId); }
-        else { ids = ids.filter(id => id !== teamId); }
-        member.teamIds = ids;
-        saveState(); renderAll(); playSfx('pop');
-        showToast(`已更新「${member.name}」所屬小組：${getMemberTeamsLabel(member)}`);
+        const cbMemberTeam = e.target.closest('.cb-member-team');
+        if (cbMemberTeam) {
+          if (!isAdmin()) { showToast('僅限管理者操作！'); e.target.checked = !e.target.checked; return; }
+          const member = state.members.find(m => m.id === cbMemberTeam.dataset.member);
+          const teamId = cbMemberTeam.dataset.team;
+          if (member && teamId) {
+            let ids = getMemberTeamIds(member);
+            if (cbMemberTeam.checked) { if (!ids.includes(teamId)) ids.push(teamId); }
+            else { ids = ids.filter(id => id !== teamId); }
+            member.teamIds = ids;
+            saveState(); renderAll(); playSfx('pop');
+            showToast(`已更新「${member.name}」的小組：${getMemberTeamsLabel(member)}`);
+          }
+        }
       });
 
       document.addEventListener('click', (e) => {
         const filterBtn = e.target.closest('.btn-filter-team');
-        if (filterBtn && isAdmin()) { state.selectedTeamFilter = filterBtn.dataset.team; saveState(); renderAll(); return; }
+        if (filterBtn) { state.selectedTeamFilter = filterBtn.dataset.team; saveState(); renderAll(); return; }
 
         const calFilterBtn = e.target.closest('.btn-cal-filter');
         if (calFilterBtn) { state.calTeamFilter = calFilterBtn.dataset.team; saveState(); renderCalendar(); return; }
@@ -2933,274 +3057,251 @@
 
         const delMsgBtn = e.target.closest('.btn-del-msg');
         if (delMsgBtn) {
-          const msg = (state.messages || []).find(m => m.id === delMsgBtn.dataset.id);
+          const msg = (state.messages || []).find(x => x.id === delMsgBtn.dataset.id);
           if (!msg) return;
-          if (!isAdmin() && msg.authorId !== state.currentUser) { showToast('僅限作者本人或管理者刪除！'); return; }
-          state.messages = state.messages.filter(m => m.id !== msg.id);
-          saveState(); renderBoard(); playSfx('pop'); showToast('已刪除留言');
-          return;
+          if (!isAdmin() && msg.authorId !== state.currentUser) { showToast('只能刪除自己的留言！'); return; }
+          state.messages = state.messages.filter(x => x.id !== msg.id);
+          saveState(); renderBoard(); playSfx('pop'); showToast('已刪除留言'); return;
         }
 
         const selVerseBtn = e.target.closest('.btn-select-verse');
-        if (selVerseBtn) {
-          const idx = parseInt(selVerseBtn.dataset.idx, 10);
-          if (!isNaN(idx)) { state.currentVerseIndex = idx; saveState(); renderDailyVerse(); playSfx('pop'); showToast('已切換上方每日聖經金句'); }
-          return;
+        if (selVerseBtn && isAdmin()) {
+          state.currentVerseIndex = parseInt(selVerseBtn.dataset.idx, 10) || 0;
+          saveState(); renderDailyVerse(); playSfx('pop'); showToast('已切換顯示此聖經金句'); return;
         }
 
         const delVerseBtn = e.target.closest('.btn-del-verse');
-        if (delVerseBtn) {
-          requireAdmin(() => {
-            const verses = getBibleVerses();
-            if (verses.length <= 1) { showToast('至少需要保留 1 節聖經金句！'); return; }
-            const idx = parseInt(delVerseBtn.dataset.idx, 10);
-            if (isNaN(idx) || !verses[idx]) return;
-            const targetRef = verses[idx].ref;
-            showConfirmDialog(`刪除金句「${targetRef}」`, `確定要刪除「${targetRef}」嗎？`, () => {
-              state.bibleVerses = verses.filter((_, i) => i !== idx);
-              if (state.currentVerseIndex >= state.bibleVerses.length) state.currentVerseIndex = 0;
-              saveState(); renderDailyVerse(); renderAdminVersesMgmt(); playSfx('pop');
-              showToast(`已刪除金句「${targetRef}」`);
-            });
+        if (delVerseBtn && isAdmin()) {
+          const idx = parseInt(delVerseBtn.dataset.idx, 10);
+          const verses = getBibleVerses();
+          if (verses.length <= 1) { showToast('至少須保留 1 節金句！'); return; }
+          const v = verses[idx];
+          showConfirmDialog('刪除聖經金句', `確定要刪除「${v?.ref || ''}」嗎？`, () => {
+            state.bibleVerses = getBibleVerses().filter((_, i) => i !== idx);
+            if (state.currentVerseIndex >= state.bibleVerses.length) state.currentVerseIndex = 0;
+            saveState(); renderDailyVerse(); renderAdminVersesMgmt(); playSfx('pop'); showToast('已刪除金句');
           });
-          return;
-        }
-
-        const delTeamBtn = e.target.closest('.btn-delete-team');
-        if (delTeamBtn) {
-          requireAdmin(() => deleteTeamSafe(delTeamBtn.dataset.team));
           return;
         }
 
         const saveTeamEditBtn = e.target.closest('.btn-save-team-edit');
         if (saveTeamEditBtn) {
-          requireAdmin(() => {
-            const teamId = saveTeamEditBtn.dataset.id;
-            const team = state.teams.find(t => t.id === teamId);
-            const row = e.target.closest('[data-team-row]');
-            if (!team || !row) return;
-            const newName = row.querySelector('.edit-team-name')?.value.trim() || '';
-            const newColor = row.querySelector('.edit-team-color')?.value || team.color;
-            if (!newName) { showToast('小隊名稱不可為空！'); return; }
-            team.name = newName;
-            team.color = newColor;
+          if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+          const tid = saveTeamEditBtn.dataset.id;
+          const team = state.teams.find(t => t.id === tid);
+          if (!team) return;
+          const row = saveTeamEditBtn.closest('[data-team-row]');
+          const newName = row?.querySelector('.edit-team-name')?.value.trim() || '';
+          const newColor = row?.querySelector('.edit-team-color')?.value || team.color;
+          if (!newName) { showToast('小隊名稱不可為空！'); return; }
+          team.name = newName; team.color = newColor;
+          saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
+          showToast(`已更新小隊「${newName}」`); return;
+        }
+
+        const modalAddTeamMemberBtn = e.target.closest('.btn-modal-add-team-member');
+        if (modalAddTeamMemberBtn) {
+          if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+          const tid = modalAddTeamMemberBtn.dataset.team;
+          const row = modalAddTeamMemberBtn.closest('[data-team-row]');
+          const memberId = row?.querySelector('.modal-add-member-select')?.value;
+          const member = state.members.find(m => m.id === memberId);
+          if (member && tid) {
+            const ids = getMemberTeamIds(member);
+            if (!ids.includes(tid)) ids.push(tid);
+            member.teamIds = ids;
             saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
-            showToast(`已更新小隊「${newName}」`);
-          });
+            showToast(`已將「${member.name}」加入「${getTeamName(tid)}」`);
+          }
+          return;
+        }
+
+        const modalRemoveTeamMemberBtn = e.target.closest('.btn-modal-remove-team-member');
+        if (modalRemoveTeamMemberBtn) {
+          if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+          const tid = modalRemoveTeamMemberBtn.dataset.team;
+          const mid = modalRemoveTeamMemberBtn.dataset.member;
+          const member = state.members.find(m => m.id === mid);
+          if (member && tid) {
+            member.teamIds = getMemberTeamIds(member).filter(id => id !== tid);
+            saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
+            showToast(`已將「${member.name}」移出「${getTeamName(tid)}」`);
+          }
           return;
         }
 
         const modalDelTeamBtn = e.target.closest('.btn-modal-del-team');
         if (modalDelTeamBtn) {
-          requireAdmin(() => deleteTeamSafe(modalDelTeamBtn.dataset.id, () => renderEditTeamsModal()));
-          return;
+          if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+          deleteTeamSafe(modalDelTeamBtn.dataset.id, renderEditTeamsModal); return;
         }
 
-        const addTeamMemberBtn = e.target.closest('.btn-modal-add-team-member');
-        if (addTeamMemberBtn) {
-          requireAdmin(() => {
-            const teamId = addTeamMemberBtn.dataset.team;
-            const row = e.target.closest('[data-team-row]');
-            const memberId = row?.querySelector('.modal-add-member-select')?.value;
-            const team = state.teams.find(t => t.id === teamId);
-            const member = state.members.find(m => m.id === memberId);
-            if (!team || !member) return;
-            const ids = getMemberTeamIds(member);
-            if (!ids.includes(teamId)) ids.push(teamId);
-            member.teamIds = ids;
-            saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
-            showToast(`已將「${member.name}」加入「${team.name}」`);
-          });
-          return;
-        }
-
-        const removeTeamMemberBtn = e.target.closest('.btn-modal-remove-team-member');
-        if (removeTeamMemberBtn) {
-          requireAdmin(() => {
-            const teamId = removeTeamMemberBtn.dataset.team;
-            const memberId = removeTeamMemberBtn.dataset.member;
-            const team = state.teams.find(t => t.id === teamId);
-            const member = state.members.find(m => m.id === memberId);
-            if (!team || !member) return;
-            member.teamIds = getMemberTeamIds(member).filter(id => id !== teamId);
-            saveState(); renderAll(); renderEditTeamsModal(); playSfx('pop');
-            showToast(`已將「${member.name}」移出「${team.name}」（無小組者自動歸為未分隊）`);
-          });
-          return;
-        }
-
-        const remBtn = e.target.closest('.btn-remove-member');
-        if (remBtn) {
-          requireAdmin(() => {
-            if (state.members.length <= 1) { showToast('至少需要保留一位成員！'); return; }
-            const target = state.members.find(m => m.id === remBtn.dataset.id);
-            if (!target) return;
-            showConfirmDialog(`移除成員「${target.name}」`, `確定要將「${target.name}」移出原之谷小隊嗎？`, () => {
-              state.members = state.members.filter(m => m.id !== target.id);
-              clearUserPassword(target.id);
-              if (state.currentUser === target.id) state.currentUser = state.members[0]?.id || ADMIN_VALUE;
-              saveState(); renderAll(); playSfx('pop'); showToast(`已移除「${target.name}」`);
-            });
-          });
-          return;
+        const delTeamBtn = e.target.closest('.btn-delete-team');
+        if (delTeamBtn) {
+          if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+          deleteTeamSafe(delTeamBtn.dataset.team); return;
         }
 
         const resetPwBtn = e.target.closest('.btn-reset-member-pw');
         if (resetPwBtn) {
-          requireAdmin(() => {
-            const target = state.members.find(m => m.id === resetPwBtn.dataset.id);
-            if (!target) return;
-            showConfirmDialog(`重置「${target.name}」的密碼`, `確定要清除「${target.name}」的個人密碼嗎？清除後該成員下次切換帳號時可重新設定密碼。`, () => {
-              clearUserPassword(target.id);
-              if (state.currentUser === target.id) state.currentUser = ADMIN_VALUE;
-              renderMembersAndTeams(); playSfx('pop'); showToast(`已重置「${target.name}」的密碼`);
-            });
+          if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+          const member = state.members.find(m => m.id === resetPwBtn.dataset.id);
+          if (!member) return;
+          showConfirmDialog(`重置「${member.name}」的密碼`, `確定要清除「${member.name}」目前的個人密碼嗎？清除後，下次登入該帳號時會要求重新設定新密碼。`, () => {
+            clearUserPassword(member.id); renderMembersAndTeams(); playSfx('pop');
+            showToast(`已重置「${member.name}」的密碼`);
           });
           return;
         }
+
+        const remMemberBtn = e.target.closest('.btn-remove-member');
+        if (remMemberBtn) {
+          if (!isAdmin()) { showToast('僅限管理者操作！'); return; }
+          const targetId = remMemberBtn.dataset.id;
+          const member = state.members.find(m => m.id === targetId);
+          if (!member || state.members.length <= 1) return;
+          showConfirmDialog('移除成員', `確定要將「${member.name}」從原之谷小隊移除嗎？`, () => {
+            state.members = state.members.filter(m => m.id !== targetId);
+            clearUserPassword(targetId);
+            saveState(); renderAll(); playSfx('pop');
+            showToast(`已移除成員「${member.name}」`);
+          });
+          return;
+        }
+
+        const completeBtn = e.target.closest('.btn-complete-quest');
+        if (completeBtn) {
+          const q = state.quests.find(x => x.id === completeBtn.dataset.id);
+          if (q && !q.done) { q.done = true; grantReward(q.assigneeId || state.currentUser, q.expReward, q.goldReward || 80, e); renderAll(); showToast(`完成任務「${q.title}」！`); }
+          return;
+        }
+
+        const delQuestBtn = e.target.closest('.btn-del-quest');
+        if (delQuestBtn) { state.quests = state.quests.filter(x => x.id !== delQuestBtn.dataset.id); saveState(); renderQuests(); playSfx('pop'); return; }
 
         const rsvpBtn = e.target.closest('.btn-rsvp-event');
         if (rsvpBtn) {
           const ev = state.events.find(x => x.id === rsvpBtn.dataset.id);
           if (!ev) return;
-          const uid = state.currentUser;
           if (!Array.isArray(ev.participants)) ev.participants = [];
           if (!Array.isArray(ev.rsvpRewarded)) ev.rsvpRewarded = [];
-          if (ev.participants.includes(uid)) {
-            ev.participants = ev.participants.filter(id => id !== uid);
-            saveState(); renderCalendar(); playSfx('pop'); showToast(`已取消參加「${ev.title}」`);
+          const uid = state.currentUser;
+          const idx = ev.participants.indexOf(uid);
+          if (idx >= 0) {
+            ev.participants.splice(idx, 1);
+            saveState(); renderCalendar(); playSfx('pop');
+            showToast(`已取消參加「${ev.title}」`);
           } else {
             ev.participants.push(uid);
-            const firstTime = !ev.rsvpRewarded.includes(uid);
-            if (firstTime) { ev.rsvpRewarded.push(uid); grantReward(uid, 20, 15, e); showToast(`已加入「${ev.title}」！首次回覆獲得 +15G / +20 EXP`); }
-            else { saveState(); playSfx('pop'); showToast(`已重新加入「${ev.title}」`); }
-            renderCalendar();
+            if (!ev.rsvpRewarded.includes(uid)) {
+              ev.rsvpRewarded.push(uid);
+              grantReward(uid, 10, 15, e);
+              showToast(`已同意加入「${ev.title}」！獲得 +15G / +10 EXP`);
+            } else {
+              saveState(); playSfx('pop');
+              showToast(`已同意加入「${ev.title}」`);
+            }
+            renderAll();
           }
           return;
         }
 
         const statsBtn = e.target.closest('.btn-toggle-ev-stats');
         if (statsBtn) {
-          const eid = statsBtn.dataset.id;
-          if (expandedStatsEventIds.has(eid)) expandedStatsEventIds.delete(eid);
-          else expandedStatsEventIds.add(eid);
-          renderCalendar();
-          return;
+          const evId = statsBtn.dataset.id;
+          if (expandedStatsEventIds.has(evId)) expandedStatsEventIds.delete(evId);
+          else expandedStatsEventIds.add(evId);
+          renderCalendar(); playSfx('pop'); return;
         }
 
         const delEvBtn = e.target.closest('.btn-del-event');
-        if (delEvBtn) {
-          state.events = state.events.filter(x => x.id !== delEvBtn.dataset.id);
-          expandedStatsEventIds.delete(delEvBtn.dataset.id);
-          saveState(); renderCalendar(); playSfx('pop'); showToast('已刪除行程');
-          return;
-        }
+        if (delEvBtn) { state.events = state.events.filter(x => x.id !== delEvBtn.dataset.id); expandedStatsEventIds.delete(delEvBtn.dataset.id); saveState(); renderCalendar(); playSfx('pop'); return; }
 
-        const compQBtn = e.target.closest('.btn-complete-quest');
-        if (compQBtn) {
-          const q = state.quests.find(x => x.id === compQBtn.dataset.id);
-          if (q && !q.done) {
-            q.done = true; const goldR = q.goldReward || 80;
-            grantReward(q.assigneeId || state.currentUser, q.expReward || 100, goldR, e);
-            renderAll(); showToast(`任務完成！獲得 +${goldR}G 與 +${q.expReward} EXP`);
-          }
-          return;
-        }
-
-        const delQBtn = e.target.closest('.btn-del-quest');
-        if (delQBtn) { state.quests = state.quests.filter(x => x.id !== delQBtn.dataset.id); saveState(); renderQuests(); playSfx('pop'); return; }
-
-        const activePetBtn = e.target.closest('.btn-set-active-pet');
-        if (activePetBtn) { state.activePetId = activePetBtn.dataset.id; saveState(); renderPetsAndShop(); playSfx('pop'); showToast('已更換牧場主寵！'); return; }
+        const setPetBtn = e.target.closest('.btn-set-active-pet');
+        if (setPetBtn) { state.activePetId = setPetBtn.dataset.id; saveState(); renderPetsAndShop(); playSfx('pop'); showToast('已切換陪伴中的主寵！'); return; }
 
         const feedBtn = e.target.closest('.btn-feed-pet');
         if (feedBtn) {
           const pet = state.ownedPets.find(p => p.id === feedBtn.dataset.id);
-          if (!pet) return;
-          pet.exp += 20; pet.mood = '吃飽飽超開心';
-          while (pet.exp >= 100) { pet.exp -= 100; pet.level += 1; }
-          saveState(); renderPetsAndShop(); playSfx('pop'); spawnFloatingText('餵食 +20', e.clientX, e.clientY);
+          if (pet) { pet.mood = '超滿足'; pet.exp += 20; while (pet.exp >= 100) { pet.exp -= 100; pet.level += 1; } saveState(); renderPetsAndShop(); playSfx('pop'); spawnFloatingText(`${pet.name} +20 EXP`, e.clientX, e.clientY); }
           return;
         }
 
         const playBtn = e.target.closest('.btn-play-pet');
         if (playBtn) {
           const pet = state.ownedPets.find(p => p.id === playBtn.dataset.id);
-          if (!pet) return;
-          pet.exp += 25; pet.mood = '活力滿滿';
-          while (pet.exp >= 100) { pet.exp -= 100; pet.level += 1; }
-          saveState(); renderPetsAndShop(); playSfx('levelup'); spawnFloatingText('玩耍 +25', e.clientX, e.clientY);
+          if (pet) { pet.mood = '超開心'; pet.exp += 25; while (pet.exp >= 100) { pet.exp -= 100; pet.level += 1; } saveState(); renderPetsAndShop(); playSfx('pop'); spawnFloatingText(`${pet.name} +25 EXP`, e.clientX, e.clientY); }
           return;
         }
 
-        const buyPetBtn = e.target.closest('.btn-buy-pet');
-        if (buyPetBtn) {
-          const catalogItem = PET_CATALOG.find(item => item.id === buyPetBtn.dataset.id);
-          if (!catalogItem || state.ownedPets.some(p => p.id === catalogItem.id)) return;
-          if ((state.gold || 0) < catalogItem.price) { showToast('金幣不足，快去完成任務或同步行事曆賺金幣吧！'); return; }
-          state.gold -= catalogItem.price;
-          state.ownedPets.push({ id: catalogItem.id, name: catalogItem.name, type: catalogItem.type, level: 1, exp: 0, mood: '剛加入牧場' });
-          state.activePetId = catalogItem.id;
-          saveState(); renderGold(); renderPetsAndShop(); playSfx('levelup');
-          spawnFloatingText(`解鎖 ${catalogItem.name}！`, e.clientX, e.clientY);
-          showToast(`恭喜解鎖「${catalogItem.name}」（${catalogItem.category}）！`);
+        const buyBtn = e.target.closest('.btn-buy-pet');
+        if (buyBtn) {
+          const item = PET_CATALOG.find(x => x.id === buyBtn.dataset.id);
+          if (!item) return;
+          if ((state.gold || 0) < item.price) { showToast(`金幣不足！還差 ${item.price - (state.gold || 0)} G`); return; }
+          state.gold -= item.price;
+          state.ownedPets.push({ id: item.id, name: item.name, type: item.type, level: 1, exp: 0, mood: '好奇' });
+          state.activePetId = item.id;
+          saveState(); renderAll(); playSfx('levelup'); spawnFloatingText(`解鎖 ${item.name}!`, e.clientX, e.clientY);
+          showToast(`成功購買「${item.name}」！已加入您的牧場並設為主寵`);
+          return;
         }
       });
 
       document.getElementById('btn-parse-paste')?.addEventListener('click', (e) => {
         const raw = document.getElementById('sync-paste-input')?.value || '';
         const parsed = parseSmartText(raw);
-        if (!parsed) { showToast('請先貼上行程文字'); return; }
+        if (!parsed) { showToast('請先貼上文字內容！'); return; }
         const activeMember = getActiveMember();
         const myTeams = activeMember ? getMemberTeamIds(activeMember) : [];
-        const defaultTeamId = isAdmin() ? PUBLIC_TEAM_ID : (myTeams[0] || PUBLIC_TEAM_ID);
-        state.events.push({ id: 'paste_' + Date.now(), title: parsed.title, date: parsed.date, time: parsed.time, location: parsed.location, teamId: defaultTeamId, participants: [] });
-        grantReward(state.currentUser, 60, 50, e); renderAll(); showToast(`已匯入「${parsed.title}」並獲得 +50G`);
-      });
-
-      document.getElementById('btn-import-ics')?.addEventListener('click', (e) => {
-        const file = document.getElementById('sync-ics-file')?.files?.[0];
-        if (!file) { showToast('請先選擇 .ics 檔案'); return; }
-        const reader = new FileReader();
-        reader.onload = () => {
-          const count = parseIcsContent(String(reader.result || ''));
-          if (count > 0) { grantReward(state.currentUser, 60, 50, e); renderAll(); showToast(`成功匯入 ${count} 筆 .ics 行程並獲得 +50G`); }
-          else showToast('未在 .ics 檔案中找到可匯入的新行程');
-        };
-        reader.readAsText(file);
+        const targetTeam = isAdmin() ? PUBLIC_TEAM_ID : (myTeams[0] || PUBLIC_TEAM_ID);
+        state.events.push({ id: 'sync_' + Date.now(), ...parsed, teamId: targetTeam, participants: [] });
+        grantReward(state.currentUser, 60, 50, e); renderAll();
+        const pasteInput = document.getElementById('sync-paste-input');
+        if (pasteInput) pasteInput.value = '';
+        showToast(`已解析並匯入「${parsed.title}」(+50G / +60 EXP)`);
       });
 
       document.getElementById('btn-export-ics')?.addEventListener('click', exportIcs);
+      document.getElementById('btn-import-ics')?.addEventListener('click', (e) => {
+        const file = document.getElementById('sync-ics-file')?.files?.[0];
+        if (!file) { showToast('請先選擇 .ics 檔案！'); return; }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const added = parseIcsContent(String(reader.result || ''));
+          if (added > 0) { grantReward(state.currentUser, 60, 50, e); renderAll(); showToast(`成功匯入 ${added} 筆行程！(+50G)`); }
+          else { showToast('未發現新的行程可匯入。'); }
+        };
+        reader.readAsText(file, 'utf-8');
+      });
+
       document.getElementById('btn-gen-line-events')?.addEventListener('click', () => generateShareText('events'));
       document.getElementById('btn-gen-line-quests')?.addEventListener('click', () => generateShareText('quests'));
       document.getElementById('btn-copy-sync-text')?.addEventListener('click', () => {
-        const txt = document.getElementById('sync-export-text')?.value || '';
-        if (!txt) return;
-        copyTextSafe(txt, '已複製 LINE 分享訊息');
+        const text = document.getElementById('sync-export-text')?.value || '';
+        if (text) copyTextSafe(text, '已複製訊息，可直接貼到 LINE 群組！');
       });
+
       document.getElementById('btn-save-sync-cfg')?.addEventListener('click', () => {
         state.syncConfig = {
           timetreeUrl: document.getElementById('cfg-timetree-url')?.value.trim() || '',
           lineWebhook: document.getElementById('cfg-line-webhook')?.value.trim() || ''
         };
-        saveState(); playSfx('pop'); showToast('已儲存外部同步連結設定');
+        saveState(); showToast('同步設定已保存於本機！');
       });
     }
 
-    function initApp() {
-      hydrateStaticIcons();
-      renderAll();
-      generateShareText('events');
-      bindEvents();
-      fetchLocalWeather();
-      if (getCloudEndpoint()) pullCloudState(false);
+    function init() {
+      try { hydrateStaticIcons(); } catch (e) { console.error(e); }
+      try { bindEvents(); } catch (e) { console.error(e); }
+      try { renderAll(); } catch (e) { console.error(e); }
+      try { generateShareText('events'); } catch (e) { console.error(e); }
+      try { fetchLocalWeather(); } catch (e) { console.error(e); }
+      try { if (getCloudEndpoint()) pullCloudState(false); } catch (e) { console.error(e); }
     }
 
-    if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', initApp);
-    } else {
-      initApp();
-    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+    else init();
   </script>
 </body>
 </html>
